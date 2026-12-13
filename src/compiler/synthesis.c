@@ -1155,17 +1155,6 @@ int pg_synthesis_visit_source_bindings(const struct pg_synthesis *synthesis,
 	return 0;
 }
 
-static int type_structure_rule(enum pg_evidence_rule rule)
-{
-	if (pg_synthesis_function_type_rule(rule)) return 1;
-	if (pg_synthesis_cbpv_type_rule(rule)) return 1;
-	switch (rule) {
-	case PG_UNIVERSE_FORM: case PG_HOST_TYPE_FORM:
-	case PG_TYPE_FROM_VALUE: return 1;
-	default: return 0;
-	}
-}
-
 struct pg_synthesis_structure pg_synthesis_structure_input(struct pg_synthesis *synthesis,
 	struct pg_synthesis_input input, const struct pg_synthesis_work_class *role, int classifier, int type)
 {
@@ -1240,7 +1229,7 @@ static struct pg_synthesis_structure structural_input(struct pg_synthesis *synth
 		input = pg_synthesis_rule_input(synthesis, producer, ordinal);
 	}
 	const struct pg_derivation_input *rule = pg_synthesis_plain_derivation(pg_pending_job(input.pending));
-	if (type && rule && type_structure_rule(rule->rule)) type = 0;
+	if (type && rule && pg_synthesis_type_structure_rule(rule->rule)) type = 0;
 	if (!type && rule && !pg_synthesis_input_result(input)) {
 		if (rule->rule == PG_UNIVERSE_FORM) {
 			uint64_t level = rule->parameters.level;
@@ -1261,8 +1250,7 @@ static struct pg_synthesis_structure structural_input(struct pg_synthesis *synth
 		return pg_synthesis_structure_input(synthesis, input, role ? role : TYPE_STRUCTURE_JOB, 0, 1);
 	}
 	struct pg_synthesis_structure result;
-	if (pg_synthesis_function_structure_input(synthesis, input, classifier, &result)) return result;
-	if (pg_synthesis_cbpv_structure_input(synthesis, input, classifier, &result)) return result;
+	if (pg_synthesis_derivation_structure_input(synthesis, input, rule, classifier, &result)) return result;
 	return pg_synthesis_structure_input(synthesis, input,
 		classifier ? CLASSIFIER_STRUCTURE_JOB : TERM_STRUCTURE_JOB, classifier, 0);
 }

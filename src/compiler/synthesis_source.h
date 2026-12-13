@@ -206,9 +206,9 @@ struct pg_synthesis_input pg_synthesis_scope_context_input(const struct pg_synth
 const struct pg_synthesis_work_class *pg_synthesis_binding_type_class(const struct pg_synthesis_job *);
 /* Oracle-local structural selection. Pure input projections borrow the existing
  * query; constructing or inspecting a new shape retains its ordinary owner. */
-int pg_synthesis_function_type_rule(enum pg_evidence_rule);
-int pg_synthesis_function_structure_input(struct pg_synthesis *, struct pg_synthesis_input,
-	int classifier, struct pg_synthesis_structure *);
+int pg_synthesis_type_structure_rule(enum pg_evidence_rule);
+int pg_synthesis_derivation_structure_input(struct pg_synthesis *, struct pg_synthesis_input,
+	const struct pg_derivation_input *, int classifier, struct pg_synthesis_structure *);
 /* Function graph checking stays in the function owner. Source callbacks retain
  * only names/field layout, not its cursor, status, formation or worker graph. */
 struct pg_function_graph_work;
@@ -222,9 +222,6 @@ int pg_synthesis_graph_exports(struct pg_synthesis *, struct pg_function_graph_w
 	const struct pg_source_scope **, struct pg_synthesis_graph_names **);
 int pg_synthesis_graph_source(const struct pg_synthesis_job *, const struct pg_evidence **,
 	const struct pg_source_scope **, const struct pg_synthesis_graph_names **);
-int pg_synthesis_cbpv_type_rule(enum pg_evidence_rule);
-int pg_synthesis_cbpv_structure_input(struct pg_synthesis *, struct pg_synthesis_input,
-	int classifier, struct pg_synthesis_structure *);
 struct pg_synthesis_job *pg_synthesis_application_domain(struct pg_synthesis *,
 	struct pg_synthesis_input, struct pg_synthesis_input);
 /* Checked logical-family/CBPV adapters, never expected-type inference. */
