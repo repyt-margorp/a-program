@@ -6,6 +6,7 @@
 2. P2. Give typed computation and source declaration processing clear owners.
 3. P3. Consolidate the structural projection work shared by functions and CBPV.
 4. P4. Share the advance path for an owned typed query.
+5. P5. Remove requests that only retrieve available structure.
 
 ## P1. Separate the saved program reader from its writer
 
@@ -222,3 +223,39 @@
 - [x] Finish the four derived-LT cases and verify the change for publication.
 - Completion requires both entry points to retain their existing failure
   handling, pass the regression tests and publish as a separate commit.
+
+## P5. Remove requests that only retrieve available structure
+
+### Subjective (User)
+
+- 2026-12-13, current chat, English paraphrase: implement the removal of jobs
+  that reconstruct structure already available from Core or a checked node.
+  The preceding refactor guidance calls for small commits and pushes and for
+  preserving or improving performance.
+- 2026-12-13, follow-up in current chat, English paraphrase: use the design in
+  which the process that first obtains Core exposes its pointer.
+
+### Objective (Code)
+
+- Baseline `7c5f4434`. The [size and request audit](2026-12-13-POINTER-VS-IR-REWRITE-SIZE-AUDIT.md#p3-identify-jobs-that-rebuild-structure-available-from-an-existing-term)
+  verifies a direct application operand path in isolation. The caller's
+  typed query can reuse a checked child without an occurrence-input request.
+- The promoted direct path passes Generic Sorted, the QuickSort result
+  theorem, execution, source round trip, Core and typed-structure tests.
+
+### Assessment
+
+- Agent decision. Promote the measured direct application path first. Then
+  move direct selection to consumers that can use the existing checked
+  result immediately, and examine source-side forwarding of prepared Core.
+  Keep existing owners for actual checking, substitution and normalization.
+
+### Plan
+
+- [x] Promote and verify direct application operand selection.
+- [ ] Avoid creating a typed request for direct reads at eligible consumers.
+- [ ] Remove source forwarding work for already available Core, where the
+  same structural result and acceptance boundary can be preserved.
+- Compare the original Generic Sorted theorem, QuickSort execution and
+  result proof, image bytes, round trip, Core and typed structure suites, and
+  interleaved O2 timings. Publish verified increments as separate commits.
