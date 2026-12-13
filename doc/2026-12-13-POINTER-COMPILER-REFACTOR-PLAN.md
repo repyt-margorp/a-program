@@ -5,6 +5,7 @@
 1. P1. Separate the saved program reader from its writer.
 2. P2. Give typed computation and source declaration processing clear owners.
 3. P3. Consolidate the structural projection work shared by functions and CBPV.
+4. P4. Share the advance path for an owned typed query.
 
 ## P1. Separate the saved program reader from its writer
 
@@ -164,11 +165,6 @@
   classes and checked-result path while keeping the two rule implementations
   private to the owner. Its common allocation reserves space for the larger
   of the computation and function cursors.
-- Agent proposal for a separate increment. `pg_synthesis_await_query` and
-  `pg_synthesis_wait_pending` already check query ownership before calling
-  `pg_synthesis_yield_query`, which repeats the same index lookup. Consolidate
-  the validated advance path while retaining public entry-point validation
-  and each caller's existing error handling.
 - Keep proof admission, scheduling, object serialization and optional
   features out of this change. Use checks and paired timings from the same
   source and provider to decide qualification.
@@ -180,5 +176,49 @@
 - [x] Run Generic Sorted, execution and round-trip checks. Compare Solve
   counts, saved bytes and time with an O2 baseline of the same revision.
 - [x] Verify the promoted compiler build for publication on `main`.
+- [x] Publish the structural projection change. The promoted revision is
+  `643764e4` on `origin/main`.
 - Completion requires a net reduction in compiler C and header lines, passing
   equivalence checks, and no repeatable slowdown in the paired measurements.
+
+## P4. Share the advance path for an owned typed query
+
+### Subjective (User)
+
+- 2026-12-13, current chat, English paraphrase: consolidate equivalent work in
+  small changes, preserve or improve performance, and commit and push each
+  verified increment.
+
+### Objective (Code)
+
+- At `643764e4`, `pg_synthesis_await_query` and `pg_synthesis_wait_pending`
+  check query ownership before calling `pg_synthesis_yield_query`. That
+  function repeats the same live-entry lookup. Each call is synchronous and
+  these paths execute no mutation between the checks.
+- Fresh O2 verification on 2026-12-13, with the change in `synthesis_work.c`.
+  Generic Sorted, QuickSort result, local and strong Sorted, execution,
+  handler nesting and source round trip pass. The two proof benchmarks take
+  the same 601,644 and 1,034,882 Solve steps as `643764e4`. Generic Sorted
+  gives identical artifacts and recovered source for both save modes.
+- The retained QuickSort regression and all four derived-LT provider and
+  partition-order cases pass. The frozen case completed in the standard
+  runner. The remaining cases ran in parallel copies of the test script
+  with only its variant selection changed. The redundant serial run was
+  stopped as it entered the already scheduled derived case.
+- Eight paired checks per theorem on one CPU core give median paired
+  wall-time changes of -0.25% for Generic Sorted and +0.24% for the
+  QuickSort result theorem. Both are within the observed variation.
+
+### Assessment
+
+- Agent decision. Have the public entry points validate the live query once
+  and share a private function that advances an owned pending query. Preserve
+  the existing failure statuses and the single-step scheduling budget.
+
+### Plan
+
+- [x] Share the validated advance path and check the working-tree compiler.
+- [x] Compare proof counts, artifact output and timing against `643764e4`.
+- [x] Finish the four derived-LT cases and verify the change for publication.
+- Completion requires both entry points to retain their existing failure
+  handling, pass the regression tests and publish as a separate commit.

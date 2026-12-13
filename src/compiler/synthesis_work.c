@@ -36,25 +36,28 @@ struct resolved_request {
 	struct pg_synthesis_job *owner;
 };
 
-int pg_synthesis_yield_query(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
+static int yield_owned_query(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
 	struct pg_typed_query *query)
 {
-	if (!pg_typed_query_owned_by(query, synthesis->typing) || query->status) return 0;
+	if (query->status) return 0;
 	pg_typed_query_advance(query, 1);
 	pg_synthesis_enqueue(synthesis, job);
 	return 1;
 }
 
+int pg_synthesis_yield_query(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
+	struct pg_typed_query *query)
+{
+	return pg_typed_query_owned_by(query, synthesis->typing) && yield_owned_query(synthesis, job, query);
+}
+
 int pg_synthesis_await_query(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
 	struct pg_typed_query *query)
 {
-	if (!pg_typed_query_owned_by(query, synthesis->typing)) {
+	if (!pg_typed_query_owned_by(query, synthesis->typing) || query->status < 0) {
 		pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_ERROR); return 1;
 	}
-	if (query->status < 0) {
-		pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_ERROR); return 1;
-	}
-	return pg_synthesis_yield_query(synthesis, job, query);
+	return yield_owned_query(synthesis, job, query);
 }
 
 const struct pg_evidence *pg_synthesis_input_result(struct pg_synthesis_input input)
@@ -116,7 +119,7 @@ int pg_synthesis_wait_pending(struct pg_synthesis *synthesis, struct pg_synthesi
 	if (!pg_typed_query_owned_by(query, synthesis->typing)) {
 		pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_ERROR); return 1;
 	}
-	return pg_synthesis_yield_query(synthesis, job, query);
+	return yield_owned_query(synthesis, job, query);
 }
 
 int pg_synthesis_await_pending(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
