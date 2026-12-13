@@ -1,0 +1,10 @@
+bool_type:=@{false:*;true:*;};
+nat_type:=@{zero:*;succ:*->*;};
+tag:=@\b:bool_type=>@\n:nat_type=>{off:(k:nat_type)->* bool_type.false (nat_type.succ k);on:(k:nat_type)->* bool_type.true (nat_type.succ k);empty:(b:bool_type)->* b nat_type.zero;};
+f:=\b:bool_type=>\k:nat_type=>\x:tag b (nat_type.succ k)=>x @(i j self=>bool_type) @off n=>bool_type.false @on n=>bool_type.true @empty q=>q;
+graph:=@f;
+left:=\k:nat_type=>graph.case0 k;
+left::(k:nat_type)->graph bool_type.false k (tag.off k) bool_type.false;
+right:=\k:nat_type=>graph.case1 k;
+right::(k:nat_type)->graph bool_type.true k (tag.on k) bool_type.true;
+main:=left nat_type.zero;

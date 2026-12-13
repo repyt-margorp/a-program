@@ -33,6 +33,25 @@ On 2026-10-04 the user explicitly authorized replacing the accepted Job
 implementation with the reviewed prototype Job refactor and its necessary
 dependencies. Later Job alternatives still follow the default prototype boundary.
 
+On 2026-10-25 the user explicitly authorized archiving the preceding non-IR
+implementation and moving the IR rewrite into `src/ir_rewrite/`. The preceding
+implementation, tests and older prototype trials are preserved under
+`archive/2026-10-25-pre-ir-rewrite/`, including their local edits. The root build
+began using the promoted implementation.
+
+On 2026-12-11 the user authorized renaming the active implementation directory
+to `src/compiler/`, including its tests and owning headers. The authorization
+for ongoing work on the active compiler applies at this path.
+`src/handmade/` stays separate; unrelated new alternatives still belong under
+`src/prototype/`. Do not modify archived implementations during active work.
+
+On 2026-12-12 the user authorized preserving the structured-artifact compiler
+under `archive/2026-12-12-before-pointer-roundtrip/` and restoring the old
+pointer compiler by copying its accepted sources and tests. Active sources
+are in `src/compiler/` and the restored tests are in `tests/`. The user
+authorized work there to add the source round-trip to the pointer compiler.
+The original `archive/2026-10-25-pre-ir-rewrite/` remains frozen.
+
 ## Default Write Boundary for AI Agents
 
 AI agents must write code only under `src/prototype/` unless the user explicitly

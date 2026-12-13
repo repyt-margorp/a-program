@@ -1,0 +1,1 @@
+Nat:=@{zero:*;succ:*->*;};f:=\g:((A:@)->A->A)=>\x:Nat=>g Nat x;G:=@f;w:=\g:((A:@)->A->A)=>\x:Nat=>G.case0 g x (#EXTRACT(g Nat x)) ((@g).call Nat x);w::(g:((A:@)->A->A))->(x:Nat)->G g x (#EXTRACT(g Nat x));

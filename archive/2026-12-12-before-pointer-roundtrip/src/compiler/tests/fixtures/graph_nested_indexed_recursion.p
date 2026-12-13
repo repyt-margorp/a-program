@@ -1,0 +1,1 @@
+Nat:=@{zero:*;succ:*->*;};D:=@\n:Nat=>{nil:* Nat.zero;cons:(k:Nat)->* k->* (Nat.succ k);};Access:=@\n:Nat=>{make:(k:Nat)->((m:Nat)->* m)->* k;};f:=\n:Nat=>\a:Access n=>a @(k self=>D k->Nat) @make k down=>(\xs:D k=>xs @nil=>Nat.zero @cons m tail=>Nat.succ (*down m tail));G:=@f;

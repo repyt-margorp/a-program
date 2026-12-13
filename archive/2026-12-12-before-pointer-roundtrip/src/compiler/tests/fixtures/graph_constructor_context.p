@@ -1,0 +1,1 @@
+Bool:=@{false:*;true:*;};Box:=@{box:Bool->*;};f:=\g:Bool->Bool=>\x:Bool=>Box.box ((g x) @false=>Bool.true @true=>Bool.false);G:=@f;w:=\g:Bool->Bool=>\x:Bool=>\q:(@g) x Bool.false=>G.case0 g x q;w::(g:Bool->Bool)->(x:Bool)->(@g) x Bool.false->G g x (Box.box Bool.true);

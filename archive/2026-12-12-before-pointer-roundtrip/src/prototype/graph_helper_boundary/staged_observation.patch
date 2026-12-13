@@ -1,0 +1,1007 @@
+--- a/Makefile
++++ b/Makefile
+@@ -419,7 +419,7 @@
+ $(BUILD)/proof_find_test: $(MODULE_SOURCES) $(VERIFY_SOURCES) $(ROOT)cbpv.c $(wildcard $(ROOT)*.h) $(ROOT)stage_symbols.def $(ROOT)tests/proof_find.c
+ 	mkdir -p $(BUILD)
+ 	$(CC) $(CFLAGS) -I$(ROOT) $(MODULE_SOURCES) $(VERIFY_SOURCES) $(ROOT)cbpv.c $(ROOT)tests/proof_find.c -o $@
+-ELABORATION_SOURCES := $(addprefix $(ROOT),pattern.c elaboration_application.c elaboration.c elaboration_code.c elaboration_pi.c elaboration_pi_hint.c elaboration_cbpv.c elaboration_hott.c elaboration_pi_action.c elaboration_datatype.c elaboration_datatype_context.c elaboration_datatype_action.c elaboration_induction.c elaboration_declaration.c elaboration_graph.c elaboration_graph_plan.c elaboration_graph_scope.c elaboration_graph_recursion.c elaboration_graph_expression.c elaboration_match.c elaboration_match_family.c elaboration_match_index.c elaboration_match_hint.c elaboration_match_refine.c elaboration_match_check.c elaborator.c)
++ELABORATION_SOURCES := $(addprefix $(ROOT),pattern.c elaboration_application.c elaboration.c elaboration_code.c elaboration_pi.c elaboration_pi_hint.c elaboration_cbpv.c elaboration_hott.c elaboration_pi_action.c elaboration_datatype.c elaboration_datatype_context.c elaboration_datatype_action.c elaboration_induction.c elaboration_declaration.c elaboration_graph.c elaboration_graph_plan.c elaboration_graph_scope.c elaboration_graph_observation.c elaboration_graph_recursion.c elaboration_graph_expression.c elaboration_match.c elaboration_match_family.c elaboration_match_index.c elaboration_match_hint.c elaboration_match_refine.c elaboration_match_check.c elaborator.c)
+ 
+ .PHONY: check-function-graph check-function-graph-cli
+ check: check-function-graph check-function-graph-cli
+@@ -715,3 +715,8 @@
+ 
+ check-quotation: $(BUILD)/ir-tool $(BUILD)/ir-cert $(BUILD)/ir-compile $(BUILD)/ir-solve
+ 	python3 $(ROOT)tests/quotation.py $(BUILD)/ir-tool $(BUILD)/ir-cert $(BUILD)/ir-compile $(BUILD)/ir-solve
++
++.PHONY: check-function-graph-boundaries
++check: check-function-graph-boundaries
++check-function-graph-boundaries: $(BUILD)/ir-compile $(BUILD)/ir-cert $(BUILD)/ir-tool
++	python3 $(ROOT)tests/function_graph_boundaries.py $(BUILD)/ir-compile $(BUILD)/ir-cert $(BUILD)/ir-tool
+--- a/elaboration.h
++++ b/elaboration.h
+@@ -125,6 +125,15 @@
+ int ir_elaboration_code(struct ir_elaboration *, const struct ir_term *descriptor,
+ 	int (*select)(void *, const struct ir_term *, const struct ir_term **), void *,
+ 	const struct ir_term **code);
++/* Two descriptive projections share one descriptor traversal and native views.
++ * The second may transform proposed executable subjects; neither admits typing.
++ * A selected callee is also passed to the hook with a NULL operation.
++ * Hook statuses: 0 unchanged, 1 replaced, -1 invalid, -2 operational fault. */
++int ir_elaboration_code_pair(struct ir_elaboration *, const struct ir_term *,
++	int (*select)(void *, const struct ir_term *, const struct ir_term **), void *,
++	int (*observe)(void *, const struct ir_term *, const struct ir_term *, size_t,
++		const struct ir_sequent *, const struct ir_term *, const struct ir_term **),
++	void *, const struct ir_term **code, const struct ir_term **observation);
+ struct ir_rule ir_elaboration_rule(struct ir_elaboration *);
+ 
+ #endif
+--- a/elaboration_code.c
++++ b/elaboration_code.c
+@@ -46,18 +46,20 @@
+ 	return ir_sequent_view(source->inferred->verifier, term, sequent);
+ }
+ 
+-int ir_elaboration_code(struct ir_elaboration *source, const struct ir_term *descriptor,
++int ir_elaboration_code_pair(struct ir_elaboration *source, const struct ir_term *descriptor,
+ 	int (*select)(void *, const struct ir_term *, const struct ir_term **), void *state,
+-	const struct ir_term **code)
++	int (*observe)(void *, const struct ir_term *, const struct ir_term *, size_t, const struct ir_sequent *, const struct ir_term *, const struct ir_term **),
++	void *observation_state, const struct ir_term **code, const struct ir_term **observation)
+ {
+ 	struct code_frame *stack = NULL;
+ 	size_t count = 0, capacity = 0;
+-	struct ir_table memo = {0}; int result = -1;
++	struct ir_table memo[2] = {{0}, {0}}; int result = -1;
++	size_t views = observe ? 2 : 1;
+ 	if (!ir_reserve((void **)&stack, &capacity, 1, sizeof(*stack))) goto done;
+ 	stack[count++] = (struct code_frame){.descriptor = descriptor};
+ 	while (count) {
+ 		struct code_frame *f = &stack[count - 1];
+-		struct ir_entry *entry = ir_table_find(&memo, f->descriptor, NULL, 0);
++		struct ir_entry *entry = ir_table_find(&memo[0], f->descriptor, NULL, 0);
+ 		if (entry && entry->first) { free(f->arguments); free(f->selected); --count; continue; }
+ 		if (!f->entered) {
+ 			if (!ir_inferred_view(source->inferred, f->descriptor, NULL, &f->original)) { result = 0; goto done; }
+@@ -112,47 +114,80 @@
+ 			if (!ir_reserve((void **)&stack, &capacity, count + 1, sizeof(*stack))) goto done;
+ 			stack[count++] = (struct code_frame){.descriptor = child}; continue;
+ 		}
+-		const struct ir_term *subject = f->original.subject;
+-		if (f->inputs) {
+-			struct ir_sequent *premises = ir_calloc(limit, sizeof(*premises));
+-			if (!premises) goto done;
+-			int changed = 0, valid = 1;
+-			for (size_t i = 0; i < limit; ++i) {
+-				if (!ir_inferred_view(source->inferred, f->arguments[i], NULL, &premises[i]) &&
+-					!ir_inferred_claim_view(source->inferred, f->arguments[i], &premises[i])) { valid = 0; break; }
+-				if (!(f->inputs & (UINT64_C(1) << i))) continue;
+-				const struct ir_term *replacement = f->selected ? f->selected[i] : NULL;
+-				if (!replacement) {
+-					entry = ir_table_find(&memo, f->arguments[i], NULL, 0);
+-					if (!entry || !entry->first) { valid = 0; break; }
+-					replacement = entry->value;
++		for (size_t view = 0; view < views; ++view) {
++			const struct ir_term *subject = f->original.subject;
++			struct ir_sequent *premises = NULL;
++			if (f->inputs) {
++				premises = ir_calloc(limit, sizeof(*premises));
++				if (!premises) goto done;
++				int changed = 0, valid = 1;
++				for (size_t i = 0; i < limit; ++i) {
++					if (!ir_inferred_view(source->inferred, f->arguments[i], NULL, &premises[i]) &&
++						!ir_inferred_claim_view(source->inferred, f->arguments[i], &premises[i])) { valid = 0; break; }
++					if (!(f->inputs & (UINT64_C(1) << i))) continue;
++					const struct ir_term *replacement = f->selected ? f->selected[i] : NULL;
++					if (view && replacement) {
++						const struct ir_term *observed = NULL;
++						int status = observe(observation_state, f->arguments[i], NULL, 0, NULL, replacement, &observed);
++						if (status < 0 || (status && !observed)) {
++							free(premises); result = status == -2 ? -1 : 0; goto done;
++						}
++						if (status) replacement = observed;
++					}
++					if (!replacement) {
++						entry = ir_table_find(&memo[view], f->arguments[i], NULL, 0);
++						if (!entry || !entry->first) { valid = 0; break; }
++						replacement = entry->value;
++					}
++					changed |= replacement != premises[i].subject; premises[i].subject = replacement;
+ 				}
+-				changed |= replacement != premises[i].subject; premises[i].subject = replacement;
++				if (!valid) { free(premises); result = 0; goto done; }
++				if (changed && f->principal) {
++					for (size_t i = 0; i < limit; ++i) if (f->inputs & (UINT64_C(1) << i)) subject = premises[i].subject;
++				} else if (changed) {
++					const struct ir_term **parameters = ir_malloc(f->rule->arity * sizeof(*parameters));
++					if (!parameters) { free(premises); goto done; }
++					for (size_t i = 0; i < f->rule->arity; ++i) {
++						parameters[i] = i < limit && !ir_inferred_claim_view(source->inferred, f->arguments[i], NULL) ?
++							ir_inferred_claim(source->inferred, f->arguments[i]) : f->arguments[i];
++						if (!parameters[i]) valid = 0;
++					}
++					struct ir_conclusion conclusion = {0};
++					int status = valid ? f->rule->conclude(f->rule->state, source->inferred->verifier, parameters, premises, &conclusion) : -1;
++					free(parameters);
++					if (status == 2 && !proposed_sequent(source, conclusion.computation, &conclusion.sequent)) status = 0;
++					if (status <= 0) { free(premises); result = status < 0 ? -1 : 0; goto done; }
++					subject = conclusion.sequent.subject;
++				}
+ 			}
+-			if (!valid) { free(premises); result = 0; goto done; }
+-			if (changed && f->principal) {
+-				for (size_t i = 0; i < limit; ++i) if (f->inputs & (UINT64_C(1) << i)) subject = premises[i].subject;
+-			} else if (changed) {
+-				for (size_t i = 0; i < limit; ++i) {
+-					if (!ir_inferred_claim_view(source->inferred, f->arguments[i], NULL))
+-						f->arguments[i] = ir_inferred_claim(source->inferred, f->arguments[i]);
+-					if (!f->arguments[i]) { free(premises); goto done; }
+-				}
+-				struct ir_conclusion conclusion = {0};
+-				int status = f->rule->conclude(f->rule->state, source->inferred->verifier, f->arguments, premises, &conclusion);
+-				if (status == 2 && !proposed_sequent(source, conclusion.computation, &conclusion.sequent)) status = 0;
+-				if (status <= 0) { free(premises); result = status < 0 ? -1 : 0; goto done; }
+-				subject = conclusion.sequent.subject;
++			if (view) {
++				const struct ir_term *replacement = NULL;
++				int status = observe(observation_state, f->descriptor, f->operation, limit, premises, subject, &replacement);
++				if (status < 0 || (status && !replacement)) { free(premises); result = status == -2 ? -1 : 0; goto done; }
++				if (status) subject = replacement;
+ 			}
+ 			free(premises);
++			if (!ir_table_put(&memo[view], f->descriptor, NULL, 0, subject)) goto done;
+ 		}
+-		if (!ir_table_put(&memo, f->descriptor, NULL, 0, subject)) goto done;
+ 		free(f->arguments); free(f->selected); --count;
+ 	}
+-	struct ir_entry *entry = ir_table_find(&memo, descriptor, NULL, 0);
++	struct ir_entry *entry = ir_table_find(&memo[0], descriptor, NULL, 0);
+ 	if (!entry || !entry->first) { result = 0; goto done; }
+-	*code = entry->value; result = 1;
++	*code = entry->value;
++	if (observe) {
++		entry = ir_table_find(&memo[1], descriptor, NULL, 0);
++		if (!entry || !entry->first) { result = 0; goto done; }
++		*observation = entry->value;
++	}
++	result = 1;
+ done:
+ 	for (size_t i = 0; i < count; ++i) { free(stack[i].arguments); free(stack[i].selected); }
+-	free(stack); free(memo.entries); return result;
++	free(stack); free(memo[0].entries); free(memo[1].entries); return result;
+ }
++
++int ir_elaboration_code(struct ir_elaboration *source, const struct ir_term *descriptor,
++	int (*select)(void *, const struct ir_term *, const struct ir_term **), void *state,
++	const struct ir_term **code)
++{
++	return ir_elaboration_code_pair(source, descriptor, select, state, NULL, NULL, code, NULL);
++}
+--- a/elaboration_graph.c
++++ b/elaboration_graph.c
+@@ -6,6 +6,15 @@
+ static const struct ir_term *apply(struct ir_elaboration_graph *owner, const struct ir_term *op,
+ 	size_t count, const struct ir_term *const *arguments)
+ { return ir_elaboration_apply(owner->datatype->source, op, count, arguments); }
++
++static const struct ir_term *result(struct ir_elaboration_graph *owner, const struct ir_term *const *fields)
++{
++	const struct ir_term *probe = ir_elaboration_graph_registry_projection(owner, fields[3], 2);
++	if (!probe) return apply(owner, owner->result, 4, fields);
++	probe = ir_conversion_request(owner->datatype->source->conversion, probe);
++	return probe ? apply(owner, owner->probe_ready, 5,
++		(const struct ir_term *[]){fields[0], fields[1], fields[2], fields[3], probe}) : NULL;
++}
+ 
+ static int reduce(void *state, struct ir_graph *graph, const struct ir_term *term, struct ir_reduction *out)
+ {
+@@ -87,7 +96,7 @@
+ 	}
+ 	if (ir_spine(term, 4, &head, a) && head == owner->partial_ready) {
+ 		for (size_t i = 0; i < 3; ++i) if (!ir_inferred_view(source->inferred, a[i], NULL, NULL)) { out->argument = i; return 2; }
+-		out->term = apply(owner, owner->result, 4, a);
++		out->term = result(owner, a);
+ 		return out->term ? 1 : -2;
+ 	}
+ 	if (ir_spine(term, 5, &head, a) && head == owner->planned) {
+@@ -118,7 +127,14 @@
+ 	}
+ 	if (ir_spine(term, 4, &head, a) && head == owner->finish) {
+ 		if (!ir_inferred_view(source->inferred, a[2], NULL, NULL)) { out->argument = 2; return 2; }
+-		out->term = apply(owner, owner->result, 4, a);
++		out->term = result(owner, a);
++		return out->term ? 1 : -2;
++	}
++	if (ir_spine(term, 5, &head, a) && head == owner->probe_ready) {
++		const struct ir_term *probe;
++		if (!ir_conversion_normal(source->conversion, a[4], &probe)) { out->argument = 4; return 2; }
++		a[3] = ir_elaboration_graph_registry_probe_set(owner, a[3], probe);
++		out->term = a[3] ? apply(owner, owner->result, 4, a) : NULL;
+ 		return out->term ? 1 : -2;
+ 	}
+ 	return 0;
+@@ -155,6 +171,10 @@
+ 	owner->recursive_bind = ir_stage_symbol(language, IR_STAGE_GRAPH_RECURSIVE_BIND);
+ 	owner->recursive_bound = ir_stage_symbol(language, IR_STAGE_GRAPH_RECURSIVE_BOUND);
+ 	owner->hypothesis = ir_stage_symbol(language, IR_STAGE_GRAPH_HYPOTHESIS);
++	owner->observation = ir_stage_symbol(language, IR_STAGE_GRAPH_OBSERVATION);
++	owner->observed = ir_stage_symbol(language, IR_STAGE_GRAPH_OBSERVED);
++	owner->probe_phase = ir_stage_symbol(language, IR_STAGE_GRAPH_PROBE_PHASE);
++	owner->probe_ready = ir_stage_symbol(language, IR_STAGE_GRAPH_PROBE_READY);
+ 	owner->start = ir_stage_symbol(language, IR_STAGE_GRAPH_START);
+ 	owner->ready = ir_stage_symbol(language, IR_STAGE_GRAPH_READY);
+ 	owner->formed = ir_stage_symbol(language, IR_STAGE_GRAPH_FORMED);
+@@ -173,7 +193,7 @@
+ 	owner->syntax = ir_stage_symbol(language, IR_STAGE_GRAPH_SOURCE);
+ 	owner->project = ir_stage_symbol(language, IR_STAGE_GRAPH_PROJECT);
+ 	owner->opaque_origin = ir_stage_graph_origin(language);
+-	return owner->prepare && owner->helper && owner->callee && owner->named_call && owner->trace_join && owner->partial && owner->partial_ready && owner->case_context && owner->resume_context && owner->recursive_callee && owner->recursive_call && owner->recursive_bind && owner->recursive_bound && owner->hypothesis && owner->start && owner->ready && owner->formed && owner->plan && owner->planned && owner->scan && owner->applied && owner->code && owner->split &&
++	return owner->observation && owner->observed && owner->probe_phase && owner->probe_ready && owner->prepare && owner->helper && owner->callee && owner->named_call && owner->trace_join && owner->partial && owner->partial_ready && owner->case_context && owner->resume_context && owner->recursive_callee && owner->recursive_call && owner->recursive_bind && owner->recursive_bound && owner->hypothesis && owner->start && owner->ready && owner->formed && owner->plan && owner->planned && owner->scan && owner->applied && owner->code && owner->split &&
+ 		owner->join && owner->built && owner->node && owner->rows && owner->finish && owner->result && owner->syntax && owner->project &&
+ 		ir_declaration_view(owner->opaque_origin) &&
+ 		ir_elaboration_owner(datatype->source, (struct ir_elaboration_owner){
+--- a/elaboration_graph.h
++++ b/elaboration_graph.h
+@@ -11,6 +11,7 @@
+ 	struct ir_elaboration_datatype *datatype;
+ 	const struct ir_term *start, *ready, *formed, *plan, *planned, *scan, *applied, *code;
+ 	const struct ir_term *prepare, *helper, *callee, *named_call, *trace_join, *partial, *partial_ready, *case_context, *resume_context, *recursive_callee, *recursive_call, *recursive_bind, *recursive_bound, *hypothesis;
++	const struct ir_term *observation, *observed, *probe_phase, *probe_ready;
+ 	const struct ir_term *split, *join, *built, *node, *rows, *finish, *result, *syntax, *project, *opaque_origin;
+ };
+ int ir_elaboration_graph_init(struct ir_elaboration_graph *, struct ir_elaboration_datatype *);
+--- a/elaboration_graph_plan.c
++++ b/elaboration_graph_plan.c
+@@ -2,6 +2,7 @@
+ #include "elaboration_graph_expression.h"
+ #include "elaboration_graph_recursion.h"
+ #include "elaboration_graph_scope.h"
++#include "elaboration_graph_observation.h"
+ #include "elaboration_induction.h"
+ #include "declaration.h"
+ #include "stage_symbols.h"
+@@ -142,7 +143,7 @@
+  * explicit staged Core beta below, preserving call boundaries in their bodies. */
+ static const struct ir_term *begin(struct ir_elaboration_graph *owner,
+ 	const struct ir_term *origin, const struct ir_term *descriptor,
+-	const struct ir_term *projected, const struct ir_term *registry)
++	const struct ir_term *projected, const struct ir_term *registry, const struct ir_term *probe)
+ {
+ 	struct ir_pi *pi = owner->datatype->pi->pi;
+ 	struct ir_cbpv *cbpv = owner->datatype->cbpv->cbpv;
+@@ -175,7 +176,7 @@
+ 	const struct ir_term *self = key(graph), *counter = number(owner, 0), *node = NULL;
+ 	if (!type || !arguments || !self || !counter) goto done;
+ 	if (transparent) {
+-		const struct ir_term *record = apply(owner, owner->code, 2, (const struct ir_term *[]){origin, projected});
++		const struct ir_term *record = apply(owner, owner->code, 3, (const struct ir_term *[]){origin, projected, probe});
+ 		registry = record ? ir_datatype_arguments_push(data, record, registry) : NULL;
+ 		if (!registry) goto done;
+ 		const struct ir_term *recursive = apply(owner, owner->recursive_callee, 3,
+@@ -198,7 +199,7 @@
+ struct graph_projection {
+ 	struct ir_elaboration_graph *owner;
+ 	struct ir_table bindings, selected;
+-	const struct ir_term *entries;
++	const struct ir_term *entries, *observations;
+ };
+ 
+ static int index_binding(void *state, const struct ir_term *key_, const struct ir_term *descriptor)
+@@ -241,7 +242,7 @@
+ 		(function.kind != IR_COMPUTATION && !ir_elaboration_graph_function_view(owner, named, &function, &type)) ||
+ 		function.context != owner->datatype->source->inferred->verifier->empty_context) return -1;
+ 	entry = ir_table_find(&p->selected, named, NULL, 0);
+-	const struct ir_term *identity = entry && entry->first ? entry->value : ir_declaration(data->language);
++	const struct ir_term *identity = entry && entry->first ? entry->value : key(data->language->graph);
+ 	if (!identity) return -2;
+ 	if (!entry || !entry->first) {
+ 		const struct ir_term *record = apply(owner, owner->callee, 2, (const struct ir_term *[]){identity, named});
+@@ -253,17 +254,31 @@
+ 	return *result ? 1 : -2;
+ }
+ 
++static int observe_code(void *state, const struct ir_term *descriptor, const struct ir_term *operation,
++	size_t count, const struct ir_sequent *premises, const struct ir_term *code, const struct ir_term **observation)
++{
++	struct graph_projection *p = state;
++	const struct ir_term *record = NULL;
++	int status = ir_elaboration_graph_observe(p->owner, descriptor, operation, count, premises, code, observation, &record);
++	if (record) {
++		p->observations = ir_datatype_arguments_push(p->owner->datatype->rules->data, record, p->observations);
++		if (!p->observations) return -2;
++	}
++	return status;
++}
++
+ const struct ir_term *ir_elaboration_graph_plan_request(struct ir_elaboration_graph *owner,
+ 	const struct ir_term *context, const struct ir_term *environment,
+ 	const struct ir_term *origin, const struct ir_term *descriptor)
+ {
+ 	struct ir_datatypes *data = owner->datatype->rules->data;
+-	struct graph_projection projection = {.owner = owner, .entries = data->arguments_empty};
+-	const struct ir_term *code = NULL, *unused, *result = NULL;
++	struct graph_projection projection = {.owner = owner, .entries = data->arguments_empty, .observations = data->arguments_empty};
++	const struct ir_term *code = NULL, *probe = NULL, *unused, *result = NULL;
+ 	if (ir_elaboration_find(owner->datatype->source, environment, index_binding, &projection, &unused) != 0 ||
+-		ir_elaboration_code(owner->datatype->source, descriptor, select_callee, &projection, &code) != 1) goto done;
+-	result = apply(owner, owner->prepare, 7, (const struct ir_term *[]){context, environment, origin,
+-		descriptor, code, projection.entries, data->arguments_empty});
++		ir_elaboration_code_pair(owner->datatype->source, descriptor, select_callee, &projection,
++			observe_code, &projection, &code, &probe) != 1) goto done;
++	result = apply(owner, owner->prepare, 8, (const struct ir_term *[]){context, environment, origin,
++		descriptor, code, projection.entries, projection.observations, probe});
+ done:
+ 	free(projection.bindings.entries); free(projection.selected.entries); return result;
+ }
+@@ -279,7 +294,8 @@
+ 	while (list != data->arguments_empty) {
+ 		if (!ir_datatype_arguments_view(data, list, &record, &list)) return NULL;
+ 		if ((ir_spine(record, 3, &head, fields) && head == owner->recursive_callee) ||
+-			(ir_spine(record, 2, &head, fields) && (head == owner->hypothesis || head == owner->code))) continue;
++			(ir_spine(record, 2, &head, fields) && (head == owner->hypothesis || head == owner->code)) ||
++			(ir_spine(record, 3, &head, fields) && (head == owner->code || head == owner->observed))) continue;
+ 		if (!ir_elaboration_graph_callee_view(owner, record, fields)) return NULL;
+ 		for (size_t i = 1; i < 4; ++i) {
+ 			struct ir_sequent sequent;
+@@ -625,7 +641,7 @@
+ 			ir_conversion_normal(owner->datatype->source->conversion, a[1], &body)) return 0;
+ 		out->argument = 1; return 2;
+ 	}
+-	if (ir_spine(term, 7, &head, a) && head == owner->prepare) {
++	if (ir_spine(term, 8, &head, a) && head == owner->prepare) {
+ 		if (a[5] == data->arguments_empty) {
+ 			const struct ir_term *code;
+ 			if (!ir_conversion_normal(owner->datatype->source->conversion, a[4], &code)) {
+@@ -633,10 +649,11 @@
+ 					out->argument = 4; return 2;
+ 				}
+ 				a[4] = ir_conversion_request(owner->datatype->source->conversion, a[4]);
+-				out->term = a[4] ? apply(owner, owner->prepare, 7, a) : NULL;
++				out->term = a[4] ? apply(owner, owner->prepare, 8, a) : NULL;
+ 				return out->term ? 1 : -2;
+ 			}
+-			out->term = begin(owner, a[2], a[3], code, a[6]);
++			const struct ir_term *probe = ir_elaboration_graph_probe_resolve(owner, a[7], a[6]);
++			out->term = probe ? begin(owner, a[2], a[3], code, a[6], probe) : NULL;
+ 			return out->term ? 1 : -1;
+ 		}
+ 		const struct ir_term *record, *remaining, *fields[2], *origin;
+@@ -652,13 +669,13 @@
+ 	if (ir_spine(term, 2, &head, a) && head == owner->helper) {
+ 		const struct ir_term *function, *schema, *witness;
+ 		if (!ir_elaboration_graph_view(owner, a[1], &function, &schema, &witness)) { out->argument = 1; return 2; }
+-		const struct ir_term *state[7], *record, *fields[2];
+-		if (!ir_spine(a[0], 7, &head, state) || head != owner->prepare ||
++		const struct ir_term *state[8], *record, *fields[2];
++		if (!ir_spine(a[0], 8, &head, state) || head != owner->prepare ||
+ 			!ir_datatype_arguments_view(data, state[5], &record, &state[5]) ||
+ 			!ir_spine(record, 2, &head, fields) || head != owner->callee) return -1;
+ 		record = apply(owner, owner->callee, 5, (const struct ir_term *[]){fields[0], function, schema, witness, ir_elaboration_graph_registry(owner, a[1])});
+ 		state[6] = record ? ir_datatype_arguments_push(data, record, state[6]) : NULL;
+-		out->term = state[6] ? apply(owner, owner->prepare, 7, state) : NULL;
++		out->term = state[6] ? apply(owner, owner->prepare, 8, state) : NULL;
+ 		return out->term ? 1 : -2;
+ 	}
+ 	if (ir_spine(term, 4, &head, a) && head == owner->built) {
+--- a/elaboration_graph_scope.c
++++ b/elaboration_graph_scope.c
+@@ -95,39 +95,72 @@
+ 	fields[4] = owner->datatype->rules->data->arguments_empty; return 1;
+ }
+ 
+-const struct ir_term *ir_elaboration_graph_registry_code(struct ir_elaboration_graph *owner, const struct ir_term *registry)
++
++static size_t registry_code_view(struct ir_elaboration_graph *owner, const struct ir_term *term, const struct ir_term **fields)
++{
++	const struct ir_term *head;
++	if (ir_spine(term, 3, &head, fields) && head == owner->code) return 3;
++	return ir_spine(term, 2, &head, fields) && head == owner->code ? 2 : 0;
++}
++
++const struct ir_term *ir_elaboration_graph_registry_projection(struct ir_elaboration_graph *owner,
++	const struct ir_term *registry, size_t projection)
+ {
+ 	struct ir_datatypes *data = owner->datatype->rules->data;
+-	const struct ir_term *record, *head, *fields[2], *code = NULL;
++	const struct ir_term *record, *fields[3], *code = NULL;
+ 	while (registry != data->arguments_empty) {
+ 		if (!ir_datatype_arguments_view(data, registry, &record, &registry)) return NULL;
+-		if (!ir_spine(record, 2, &head, fields) || head != owner->code) continue;
++		size_t arity = registry_code_view(owner, record, fields);
++		if (!arity || projection >= arity) continue;
+ 		if (code) return NULL;
+-		code = fields[1];
++		code = fields[projection];
+ 	}
+ 	return code;
+ }
+ 
+-/* Specialize executable planning code through ordinary FORCE/application.
+- * The canonical schema and witness are specialized separately by native
+- * typing. Nested call registries stay inert outside executable beta. */
++const struct ir_term *ir_elaboration_graph_registry_code(struct ir_elaboration_graph *owner, const struct ir_term *registry)
++{ return ir_elaboration_graph_registry_projection(owner, registry, 1); }
++
++const struct ir_term *ir_elaboration_graph_registry_probe_set(struct ir_elaboration_graph *owner,
++	const struct ir_term *registry, const struct ir_term *probe)
++{
++	struct ir_datatypes *data = owner->datatype->rules->data;
++	const struct ir_term *reverse = data->arguments_empty, *record, *fields[3];
++	int found = 0;
++	while (registry != data->arguments_empty) {
++		if (!ir_datatype_arguments_view(data, registry, &record, &registry)) return NULL;
++		if (registry_code_view(owner, record, fields) == 3) {
++			if (found++) return NULL;
++			fields[2] = probe;
++			record = ir_elaboration_apply(owner->datatype->source, owner->code, 3, fields);
++		}
++		reverse = record ? ir_datatype_arguments_push(data, record, reverse) : NULL;
++		if (!reverse) return NULL;
++	}
++	return found ? ir_datatype_arguments_reverse(data, reverse, data->arguments_empty) : NULL;
++}
++
++/* Both projections specialize through ordinary code application. Completed
++ * probe normalization is scheduled by the graph-result continuation. */
+ const struct ir_term *ir_elaboration_graph_registry_partial(struct ir_elaboration_graph *owner,
+ 	const struct ir_term *registry, const struct ir_term *arguments)
+ {
+ 	struct ir_datatypes *data = owner->datatype->rules->data;
+ 	struct ir_cbpv *cbpv = owner->datatype->cbpv->cbpv;
+-	const struct ir_term *cursor = registry, *reverse = data->arguments_empty, *record;
++	const struct ir_term *reverse = data->arguments_empty, *record, *fields[3];
+ 	int found = 0;
+-	while (cursor != data->arguments_empty) {
+-		const struct ir_term *head, *parts[2];
+-		if (!ir_datatype_arguments_view(data, cursor, &record, &cursor)) return NULL;
+-		if (ir_spine(record, 2, &head, parts) && head == owner->code) {
++	while (registry != data->arguments_empty) {
++		if (!ir_datatype_arguments_view(data, registry, &record, &registry)) return NULL;
++		size_t arity = registry_code_view(owner, record, fields);
++		if (arity) {
+ 			if (found++) return NULL;
+-			const struct ir_term *code = ir_cbpv_apply(cbpv, IR_CBPV_FORCE, 1, &parts[1]);
+-			code = code ? ir_datatype_apply_arguments(data, code, arguments) : NULL;
+-			code = code ? ir_cbpv_apply(cbpv, IR_CBPV_THUNK, 1, &code) : NULL;
+-			record = code ? ir_elaboration_apply(owner->datatype->source, owner->code, 2,
+-				(const struct ir_term *[]){parts[0], code}) : NULL;
++			for (size_t i = 1; i < arity; ++i) {
++				const struct ir_term *code = ir_cbpv_apply(cbpv, IR_CBPV_FORCE, 1, &fields[i]);
++				code = code ? ir_datatype_apply_arguments(data, code, arguments) : NULL;
++				fields[i] = code ? ir_cbpv_apply(cbpv, IR_CBPV_THUNK, 1, &code) : NULL;
++				if (!fields[i]) return NULL;
++			}
++			record = ir_elaboration_apply(owner->datatype->source, owner->code, arity, fields);
+ 		}
+ 		reverse = record ? ir_datatype_arguments_push(data, record, reverse) : NULL;
+ 		if (!reverse) return NULL;
+--- a/elaboration_graph_scope.h
++++ b/elaboration_graph_scope.h
+@@ -19,6 +19,8 @@
+ int ir_elaboration_graph_callee_view(struct ir_elaboration_graph *, const struct ir_term *,
+ 	const struct ir_term **fields);
+ const struct ir_term *ir_elaboration_graph_registry_code(struct ir_elaboration_graph *, const struct ir_term *);
++const struct ir_term *ir_elaboration_graph_registry_projection(struct ir_elaboration_graph *, const struct ir_term *, size_t);
++const struct ir_term *ir_elaboration_graph_registry_probe_set(struct ir_elaboration_graph *, const struct ir_term *, const struct ir_term *);
+ const struct ir_term *ir_elaboration_graph_registry_partial(struct ir_elaboration_graph *,
+ 	const struct ir_term *registry, const struct ir_term *arguments);
+ /* A partial Pi application exposes its original typed callable and ordered
+--- a/elaboration_graph_expression.c
++++ b/elaboration_graph_expression.c
+@@ -1,5 +1,6 @@
+ #include "elaboration_graph_expression.h"
+ #include "elaboration_graph_scope.h"
++#include "elaboration_graph_observation.h"
+ #include "elaboration_induction.h"
+ #include "elaboration_graph_recursion.h"
+ #include "store.h"
+@@ -18,7 +19,7 @@
+ }
+ 
+ struct graph_call {
+-	const struct ir_term *family, *arguments, *output, *observed, *witness, *projected, *descriptor;
++	const struct ir_term *family, *arguments, *output, *observed, *witness, *projected, *probe;
+ };
+ 
+ /* Both named and opaque calls expose the same dependent telescope, result
+@@ -63,7 +64,7 @@
+ 			!ir_inferred_view(owner->datatype->source->inferred, fields[3], NULL, &witness)) return 0;
+ 		function = function_sequent.subject; call.family = schema.subject; proof = witness.subject;
+ 		call.projected = ir_elaboration_graph_registry_code(owner, fields[4]);
+-		call.descriptor = fields[1];
++		call.probe = ir_elaboration_graph_registry_projection(owner, fields[4], 2);
+ 	} else {
+ 		if (callee->kind != IR_REFERENCE || callee->as.reference->kind != IR_BINDER) return 0;
+ 		struct ir_entry *entry = ir_table_find(types, callee->as.reference, NULL, 0);
+@@ -287,110 +288,13 @@
+ 	plan->residual = body; return 1;
+ }
+ 
+-/* Read only native operation premises linked to the retained descriptor.
+- * Parameter mapping is descriptive; executable beta stays in the common
+- * driver. F/EXTRACT and opaque values stop this observation cursor. */
+-static int helper_case(struct expression_plan *plan, const struct graph_call *call)
+-{
+-	if (!call->descriptor) return 0;
+-	struct ir_elaboration_graph *owner = plan->owner;
+-	struct ir_elaboration *source = owner->datatype->source;
+-	struct ir_datatypes *data = owner->datatype->rules->data;
+-	struct ir_pi_verifier *pi = owner->datatype->pi;
+-	struct ir_cbpv_verifier *cbpv = owner->datatype->cbpv;
+-	struct ir_datatype_induction_verifier *induction = owner->datatype->induction->rules;
+-	struct ir_graph *graph = pi->pi->language->graph;
+-	const struct ir_term *cursor = call->descriptor, *arguments = call->arguments;
+-	struct ir_binding *bindings = NULL;
+-	size_t count = 0, capacity = 0;
+-	const struct ir_term *discriminant = NULL, *branches = NULL, *family = NULL, *motive = NULL;
+-	int result = 0;
+-	for (;;) {
+-		const struct ir_term *original, *operation, *head, *a[5];
+-		if (ir_inferred_binding_view(source->inferred, cursor, NULL, &original)) { cursor = original; continue; }
+-		int status = ir_inferred_derivation_view(source->inferred, cursor, &operation);
+-		if (status <= 0) { result = status < 0 ? -1 : 0; goto done; }
+-		if (ir_spine(operation, 1, &head, a) && head == source->conversion->proof_normalize) operation = a[0];
+-		if ((ir_spine(operation, 2, &head, a) &&
+-			(head == source->inferred->verifier->proof_weaken || head == source->conversion->proof_convert)) ||
+-			(ir_spine(operation, 1, &head, a) &&
+-			(head == source->conversion->proof_normalize || head == cbpv->thunk || head == cbpv->force))) {
+-			cursor = a[0]; continue;
+-		}
+-		if (ir_spine(operation, 2, &head, a) && head == source->inferred->verifier->proof_require) {
+-			cursor = a[1]; continue;
+-		}
+-		if (ir_spine(operation, 2, &head, a) && head == pi->application) {
+-			struct ir_sequent argument;
+-			if (!ir_inferred_view(source->inferred, a[1], NULL, &argument) || !ir_value_judgement(&argument)) goto done;
+-			const struct ir_term *actual = ir_substitute(graph, argument.subject, count, bindings);
+-			arguments = actual ? ir_datatype_arguments_push(data, actual, arguments) : NULL;
+-			if (!arguments) { result = -1; goto done; }
+-			cursor = a[0]; continue;
+-		}
+-		if (ir_spine(operation, 3, &head, a) && head == pi->lambda) {
+-			const struct ir_term *actual;
+-			if (!ir_datatype_arguments_view(data, arguments, &actual, &arguments) ||
+-				a[2]->kind != IR_REFERENCE || a[2]->as.reference->kind != IR_BINDER) goto done;
+-			size_t i = 0;
+-			while (i < count && bindings[i].binder != a[2]->as.reference) ++i;
+-			if (i == count) {
+-				if (!ir_reserve((void **)&bindings, &capacity, count + 1, sizeof(*bindings))) { result = -1; goto done; }
+-				++count;
+-			}
+-			bindings[i] = (struct ir_binding){a[2]->as.reference, actual};
+-			cursor = a[1]; continue;
+-		}
+-		struct ir_sequent frame, rows, value;
+-		if (ir_spine(operation, 5, &head, a) && head == induction->induction) {
+-			if (!(ir_inferred_view(source->inferred, a[0], NULL, &frame) || ir_inferred_claim_view(source->inferred, a[0], &frame)) ||
+-				!ir_inferred_view(source->inferred, a[1], NULL, &rows) ||
+-				!ir_inferred_view(source->inferred, a[3], NULL, &value)) goto done;
+-		} else if (ir_spine(operation, 4, &head, a) && head == induction->uniform_induction) {
+-			if (!(ir_inferred_view(source->inferred, a[0], NULL, &frame) || ir_inferred_claim_view(source->inferred, a[0], &frame)) ||
+-				!ir_inferred_view(source->inferred, a[1], NULL, &rows) ||
+-				!ir_inferred_view(source->inferred, a[2], NULL, &value)) goto done;
+-		} else goto done;
+-		if (!ir_datatype_motive_view(induction, &frame, &family, &motive, NULL)) goto done;
+-		discriminant = ir_substitute(graph, value.subject, count, bindings);
+-		if (!discriminant) { result = -1; goto done; }
+-		branches = rows.subject; break;
+-	}
+-	const struct ir_term *fixed = plan->fixed, *actual;
+-	while (fixed != data->arguments_empty) {
+-		if (!ir_datatype_arguments_view(data, fixed, &actual, &fixed)) { result = -1; goto done; }
+-		if (actual == discriminant && actual->kind == IR_REFERENCE && actual->as.reference->kind == IR_BINDER) goto done;
+-	}
+-	while (branches != data->branches_empty) {
+-		const struct ir_term *head, *entry[2], *label, *raw;
+-		if (!ir_spine(branches, 2, &head, entry) || head != data->branches_push ||
+-			!ir_datatype_branch_view(data, entry[0], &label, &raw)) goto done;
+-		struct ir_datatype_branch_description description = {0};
+-		int status = ir_datatype_describe_branch(induction->compute, family, label, motive, 0, &description);
+-		unsigned char *used = description.count ? ir_calloc(description.count, 1) : NULL;
+-		if (status != 1 || (description.count && !used)) {
+-			free(used); ir_datatype_branch_description_destroy(&description); result = -1; goto done;
+-		}
+-		const struct ir_term *code = ir_elaboration_graph_branch_code(owner, &description, raw, used);
+-		int recursive = 0;
+-		for (size_t i = 0; code && i < description.count; ++i) recursive |= used[i];
+-		free(used); ir_datatype_branch_description_destroy(&description);
+-		if (!code) { result = -1; goto done; }
+-		if (recursive) goto done;
+-		branches = entry[1];
+-	}
+-	result = 1;
+-done:
+-	free(bindings); return result;
+-}
+-
+ static int expression_expose(struct expression_plan *plan, const struct ir_term *body, const struct ir_term **expanded)
+ {
+ 	struct ir_entry *known = ir_table_find(&plan->exposures, body, NULL, 0);
+ 	if (known && known->first) { *expanded = known->value; return 1; }
+ 	struct graph_call call;
+ 	if (call_view(plan->owner, &plan->types, &plan->callees, body, &call) != 1) return 0;
+-	int exposed = helper_case(plan, &call);
++	int exposed = ir_elaboration_graph_probe_case(plan->owner, &plan->callees, call.probe, call.arguments, plan->fixed);
+ 	if (exposed < 0) return 0;
+ 	*expanded = NULL;
+ 	if (exposed && call.projected) {
+@@ -661,7 +565,12 @@
+ 		if (!ir_table_put(&visited, registry, NULL, 0, registry)) { indexed = 0; break; }
+ 		while (registry != data->arguments_empty) {
+ 			if (!ir_datatype_arguments_view(data, registry, &record, &registry)) { indexed = 0; break; }
+-			if (ir_spine(record, 2, &head, fields) && (head == owner->hypothesis || head == owner->code)) continue;
++			if ((ir_spine(record, 2, &head, fields) && (head == owner->hypothesis || head == owner->code)) ||
++				(ir_spine(record, 3, &head, fields) && head == owner->code)) continue;
++			if (ir_spine(record, 3, &head, fields) && head == owner->observed) {
++				if (!ir_table_put(&plan.callees, fields[0], NULL, 0, record)) indexed = 0;
++				continue;
++			}
+ 			if (ir_spine(record, 3, &head, fields) && head == owner->recursive_callee) {
+ 				if (root && !ir_table_put(&plan.callees, fields[0], NULL, 0, record)) indexed = 0;
+ 				continue;
+--- /dev/null
++++ b/elaboration_graph_observation.c
+@@ -0,0 +1,138 @@
++#include "elaboration_graph_observation.h"
++#include "elaboration_graph_scope.h"
++#include "elaboration_graph_recursion.h"
++#include "elaboration_induction.h"
++#include "declaration.h"
++#include "memory.h"
++
++#include <stdlib.h>
++
++static const struct ir_term *apply(struct ir_elaboration_graph *owner, const struct ir_term *op,
++	size_t count, const struct ir_term *const *arguments)
++{ return ir_elaboration_apply(owner->datatype->source, op, count, arguments); }
++
++int ir_elaboration_graph_observe(struct ir_elaboration_graph *owner, const struct ir_term *descriptor,
++	const struct ir_term *operation, size_t count, const struct ir_sequent *premises,
++	const struct ir_term *code, const struct ir_term **observation, const struct ir_term **record)
++{
++	*record = NULL;
++	struct ir_elaboration *source = owner->datatype->source;
++	struct ir_cbpv *cbpv = owner->datatype->cbpv->cbpv;
++	struct ir_datatype_induction_verifier *rules = owner->datatype->induction->rules;
++	struct ir_datatypes *data = rules->formation->data;
++	const struct ir_term *head, *a[5], *body = code, *identity;
++	if (!operation) {
++		const struct ir_term *value;
++		int thunk = ir_cbpv_view(cbpv, IR_CBPV_THUNK, body, &value);
++		if (thunk) body = value;
++		if (!ir_spine(body, 1, &head, &identity) || head != owner->named_call) return 0;
++		*observation = thunk ? ir_cbpv_apply(cbpv, IR_CBPV_THUNK, 1, &identity) : identity;
++		return *observation ? 1 : -2;
++	}
++	if (ir_spine(operation, 1, &head, a) && head == owner->datatype->cbpv->extract) {
++		struct ir_sequent value;
++		const struct ir_term *type;
++		if (ir_inferred_view(source->inferred, descriptor, NULL, &value) && value.kind == IR_VALUE &&
++			ir_cbpv_view(cbpv, IR_CBPV_U, value.classifier, &type)) {
++			*observation = owner->probe_phase; return 1;
++		}
++	}
++	size_t discriminant;
++	if (count == 5 && ir_spine(operation, 5, &head, a) && head == rules->induction) discriminant = 3;
++	else if (count == 4 && ir_spine(operation, 4, &head, a) && head == rules->uniform_induction) discriminant = 2;
++	else return 0;
++	struct ir_sequent frame, rows;
++	const struct ir_term *family, *motive;
++	if (!(ir_inferred_view(source->inferred, a[0], NULL, &frame) || ir_inferred_claim_view(source->inferred, a[0], &frame)) ||
++		!ir_inferred_view(source->inferred, a[1], NULL, &rows) ||
++		!ir_datatype_motive_view(rules, &frame, &family, &motive, NULL) || !premises) return -1;
++	int recursive = 0;
++	const struct ir_term *branches = rows.subject;
++	while (branches != data->branches_empty) {
++		const struct ir_term *parts[2], *label, *raw;
++		if (!ir_spine(branches, 2, &head, parts) || head != data->branches_push ||
++			!ir_datatype_branch_view(data, parts[0], &label, &raw)) return -1;
++		struct ir_datatype_branch_description description = {0};
++		int status = ir_datatype_describe_branch(rules->compute, family, label, motive, 0, &description);
++		if (status != 1) {
++			ir_datatype_branch_description_destroy(&description); return status < 0 ? -2 : -1;
++		}
++		unsigned char *used = description.count ? ir_calloc(description.count, 1) : NULL;
++		if (description.count && !used) { ir_datatype_branch_description_destroy(&description); return -2; }
++		const struct ir_term *branch = ir_elaboration_graph_branch_code(owner, &description, raw, used);
++		for (size_t i = 0; branch && i < description.count; ++i) recursive |= used[i];
++		free(used); ir_datatype_branch_description_destroy(&description);
++		if (!branch) return -2;
++		branches = parts[1];
++	}
++	identity = ir_declaration(data->language);
++	const struct ir_term *flag = recursive ? data->branches_empty : data->arguments_empty;
++	*record = identity ? apply(owner, owner->observed, 3, (const struct ir_term *[]){identity, descriptor, flag}) : NULL;
++	*observation = identity ? apply(owner, owner->observation, 2,
++		(const struct ir_term *[]){identity, premises[discriminant].subject}) : NULL;
++	return *record && *observation ? 1 : -2;
++}
++
++/* Private call keys are free binder references in probe code only. Resolve
++ * them in one simultaneous Core substitution; descriptor registries never
++ * enter beta and no function origin is inferred from code shape. */
++const struct ir_term *ir_elaboration_graph_probe_resolve(struct ir_elaboration_graph *owner,
++	const struct ir_term *probe, const struct ir_term *registry)
++{
++	struct ir_datatypes *data = owner->datatype->rules->data;
++	struct ir_binding *bindings = NULL;
++	size_t count = 0, capacity = 0;
++	const struct ir_term *result = NULL, *record, *fields[5];
++	while (registry != data->arguments_empty) {
++		if (!ir_datatype_arguments_view(data, registry, &record, &registry)) goto done;
++		if (!ir_elaboration_graph_callee_view(owner, record, fields)) continue;
++		const struct ir_term *child = ir_elaboration_graph_registry_projection(owner, fields[4], 2);
++		if (fields[0]->kind != IR_REFERENCE || fields[0]->as.reference->kind != IR_BINDER) goto done;
++		child = child ? ir_cbpv_apply(owner->datatype->cbpv->cbpv, IR_CBPV_FORCE, 1, &child) : owner->probe_phase;
++		if (!child || !ir_reserve((void **)&bindings, &capacity, count + 1, sizeof(*bindings))) goto done;
++		bindings[count++] = (struct ir_binding){fields[0]->as.reference, child};
++	}
++	result = ir_substitute(data->language->graph, probe, count, bindings);
++done:
++	free(bindings); return result;
++}
++
++int ir_elaboration_graph_probe_case(struct ir_elaboration_graph *owner, struct ir_table *observations,
++	const struct ir_term *probe, const struct ir_term *arguments, const struct ir_term *fixed)
++{
++	if (!probe) return 0;
++	struct ir_datatypes *data = owner->datatype->rules->data;
++	struct ir_cbpv *cbpv = owner->datatype->cbpv->cbpv;
++	const struct ir_term *body, *domain, *tail, *actual, *head, *parts[3];
++	const struct ir_object *binder;
++	struct ir_binding *bindings = NULL;
++	size_t count = 0, capacity = 0;
++	int result = 0;
++	if (!ir_cbpv_view(cbpv, IR_CBPV_THUNK, probe, &body)) return 0;
++	while (arguments != data->arguments_empty && ir_typed_lambda_view(owner->datatype->pi->pi, body, &domain, &binder, &tail)) {
++		if (!ir_datatype_arguments_view(data, arguments, &actual, &arguments) ||
++			!ir_reserve((void **)&bindings, &capacity, count + 1, sizeof(*bindings))) { result = -1; goto done; }
++		bindings[count++] = (struct ir_binding){binder, actual}; body = tail;
++	}
++	for (;;) {
++		if (ir_spine(body, 2, &head, parts) && head == owner->observation) break;
++		if (ir_cbpv_view(cbpv, IR_CBPV_BIND, body, parts) || ir_cbpv_view(cbpv, IR_CBPV_EXTRACT, body, parts) ||
++			ir_cbpv_view(cbpv, IR_CBPV_RETURN, body, parts)) { body = parts[0]; continue; }
++		if (body->kind != IR_APPLICATION) goto done;
++		body = body->as.application.function;
++	}
++	struct ir_entry *entry = ir_table_find(observations, parts[0], NULL, 0);
++	if (!entry || !entry->first || !ir_spine(entry->value, 3, &head, parts) || head != owner->observed ||
++		parts[2] != data->arguments_empty) goto done;
++	const struct ir_term *tag[2];
++	if (!ir_spine(body, 2, &head, tag)) goto done;
++	const struct ir_term *discriminant = ir_substitute(data->language->graph, tag[1], count, bindings);
++	if (!discriminant) { result = -1; goto done; }
++	while (fixed != data->arguments_empty) {
++		if (!ir_datatype_arguments_view(data, fixed, &actual, &fixed)) { result = -1; goto done; }
++		if (discriminant == actual && actual->kind == IR_REFERENCE && actual->as.reference->kind == IR_BINDER) goto done;
++	}
++	result = 1;
++done:
++	free(bindings); return result;
++}
+--- /dev/null
++++ b/elaboration_graph_observation.h
+@@ -0,0 +1,17 @@
++#ifndef __ELABORATION_GRAPH_OBSERVATION_H__
++#define __ELABORATION_GRAPH_OBSERVATION_H__
++
++#include "elaboration_graph.h"
++#include "store.h"
++
++/* Descriptive projection only. Native operation provenance selects markers;
++ * code normalization/application and all typing stay with existing owners. */
++int ir_elaboration_graph_observe(struct ir_elaboration_graph *, const struct ir_term *descriptor,
++	const struct ir_term *operation, size_t, const struct ir_sequent *, const struct ir_term *code,
++	const struct ir_term **observation, const struct ir_term **record);
++const struct ir_term *ir_elaboration_graph_probe_resolve(struct ir_elaboration_graph *,
++	const struct ir_term *probe, const struct ir_term *registry);
++int ir_elaboration_graph_probe_case(struct ir_elaboration_graph *, struct ir_table *,
++	const struct ir_term *probe, const struct ir_term *arguments, const struct ir_term *fixed);
++
++#endif
+--- a/stage_symbols.def
++++ b/stage_symbols.def
+@@ -219,3 +219,8 @@
+ IR_STAGE_SYMBOL(IR_STAGE_GRAPH_RECURSIVE_BIND, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_recursive_bind_v1")
+ IR_STAGE_SYMBOL(IR_STAGE_GRAPH_RECURSIVE_BOUND, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_recursive_bound_v1")
+ IR_STAGE_SYMBOL(IR_STAGE_GRAPH_HYPOTHESIS, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_hypothesis_v1")
++
++IR_STAGE_SYMBOL(IR_STAGE_GRAPH_OBSERVATION, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_observation_v1")
++IR_STAGE_SYMBOL(IR_STAGE_GRAPH_OBSERVED, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_observed_v1")
++IR_STAGE_SYMBOL(IR_STAGE_GRAPH_PROBE_PHASE, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_probe_phase_v1")
++IR_STAGE_SYMBOL(IR_STAGE_GRAPH_PROBE_READY, IR_STAGE_DOMAIN_GRAPH, "elaboration_graph_probe_ready_v1")
+--- a/tests/function_graph.c
++++ b/tests/function_graph.c
+@@ -249,8 +249,8 @@
+ 
+ static int partial_complete_stage(struct ir_elaboration_graph *owner, const struct ir_term *term)
+ {
+-	const struct ir_term *head, *a[3];
+-	if (!ir_spine(active_plan(owner, term), 3, &head, a) || head != owner->partial_ready) return 0;
++	const struct ir_term *head, *a[4];
++	if (!ir_spine(active_plan(owner, term), 4, &head, a) || head != owner->partial_ready) return 0;
+ 	for (size_t i = 0; i < 3; ++i) if (!ir_inferred_view(owner->datatype->source->inferred, a[i], NULL, NULL)) return 0;
+ 	return 1;
+ }
+@@ -310,7 +310,9 @@
+ 	struct ir_runtime r; struct ir_elaborator e;
+ 	assert(ir_runtime_init(&r) && ir_elaborator_init(&e, &r));
+ 	struct ir_module module; ir_module_init(&module, &r.pi);
+-	const char *source = phase == 35 ? "Bool:=@{false:*;true:*;};helper:=\\x:Bool=>x @false=>Bool.true @true=>Bool.false;id:=\\b:Bool=>&(\\x:Bool=>helper b);" :
++	const char *source = phase >= 38 ? (phase == 39 ?
++		"Nat:=@{zero:*;succ:*->*;};id:=\\n:Nat=>n @zero=>Nat.zero @succ k=>Nat.succ *k;" :
++		"Bool:=@{false:*;true:*;};helper:=\\x:Bool=>x @false=>Bool.true @true=>Bool.false;id:=\\x:Bool=>helper x;") : phase == 35 ? "Bool:=@{false:*;true:*;};helper:=\\x:Bool=>x @false=>Bool.true @true=>Bool.false;id:=\\b:Bool=>&(\\x:Bool=>helper b);" :
+ 		phase == 36 ? "Bool:=@{false:*;true:*;};id:=\\g:Bool->Bool=>\\x:Bool=>(g x) @false=>Bool.true @true=>Bool.false;" :
+ 		phase == 37 ? "Bool:=@{false:*;true:*;};id:=\\g:Bool->Bool=>\\x:Bool=>((g x) @false=>Bool.true @true=>Bool.false) @false=>Bool.true @true=>Bool.false;" : phase >= 32 ? "Nat:=@{zero:*;succ:*->*;};D:=@\\n:Nat=>{nil:* Nat.zero;cons:(k:Nat)->* k->* (Nat.succ k);};Access:=@\\n:Nat=>{make:(k:Nat)->((m:Nat)->* m)->* k;};id:=\\n:Nat=>\\a:Access n=>a @(k self=>D k->Nat) @make k down=>(\\xs:D k=>xs @nil=>Nat.zero @cons m tail=>Nat.succ (*down m tail));" : phase >= 27 ? (phase == 31 ?
+ 		"Nat:=@{zero:*;succ:*->*;};id:=\\n:Nat=>n @zero=>Nat.zero @succ k=>k;" :
+@@ -340,7 +342,23 @@
+ 	const struct ir_term *origin = ir_declaration(&r.language);
+ 	const struct ir_term *request = ir_elaboration_apply(&e.core, e.graph.ready, 4,
+ 		(const struct ir_term *[]){context, environment, origin, function}); assert(request);
+-	if (phase >= 35) {
++	if (phase == 38 || phase == 40) {
++		struct ir_compute planning;
++		ir_compute_init(&planning, r.graph, r.verifier.computations, r.verifier.computation_count, request, IR_WEAK_HEAD);
++		size_t steps = 0;
++		for (;;) {
++			const struct ir_term *head, *fields[8], *active = active_plan(&e.graph, planning.term);
++			if (phase == 38 && ir_spine(active, 5, &head, fields) && head == e.graph.probe_ready &&
++				ir_conversion_normal(e.core.conversion, fields[4], NULL)) break;
++			if (phase == 40 && ir_spine(active, 8, &head, fields) && head == e.graph.prepare &&
++				fields[5] == r.datatypes.arguments_empty && ir_conversion_normal(e.core.conversion, fields[4], NULL)) break;
++			assert(++steps < 1000000 && ir_compute_advance(&planning, 1) == IR_COMPUTE_PENDING);
++		}
++		request = planning.term;
++	} else if (phase == 39) {
++		/* The first ready step builds both projections, including the native
++		 * case/IH descriptions, under every allocation failure. */
++	} else if (phase >= 35) {
+ 		struct ir_compute planning;
+ 		ir_compute_init(&planning, r.graph, r.verifier.computations, r.verifier.computation_count, request, IR_WEAK_HEAD);
+ 		size_t steps = 0;
+@@ -426,7 +444,7 @@
+ 			assert(ir_spine(output, 4, &head, a) && head == e.graph.partial);
+ 		}
+ 		if (phase == 21) assert(active_stage(&e.graph, output, e.graph.partial_ready));
+-		if (phase == 22) assert(active_stage(&e.graph, output, e.graph.result));
++		if (phase == 22) assert(active_stage(&e.graph, output, e.graph.probe_ready));
+ 		if (phase == 19) assert(active_stage(&e.graph, output, e.graph.trace_join));
+ 		if (phase == 23) {
+ 			assert(active_stage(&e.graph, output, e.graph.scan));
+@@ -705,8 +723,8 @@
+ 	extended = evaluate(&r, extended); reject(&r, &e, extended, environment, variable);
+ 
+ 	ir_module_destroy(&source); ir_elaborator_destroy(&e); assert(ir_runtime_destroy(&r));
+-	size_t faults[38];
+-	for (size_t phase = 0; phase < 38; ++phase) {
++	size_t faults[41];
++	for (size_t phase = 0; phase < 41; ++phase) {
+ 		faults[phase] = allocation_fault(SIZE_MAX, phase, 1);
+ 		/* Every failure preserves the request and retries one common step.
+ 		 * Large context probes additionally check complete native products at
+@@ -722,6 +740,7 @@
+ 	printf("recursive graph: %zu/%zu/%zu/%zu/%zu live-IH/recursive-call/witness-bind/witness-close/unused-IH allocation faults and retries passed\n",
+ 		faults[27], faults[28], faults[29], faults[30], faults[31]);
+ 	printf("witness context: %zu/%zu/%zu motive/refined-child/instantiation allocation faults and retries passed\n", faults[32], faults[33], faults[34]);
++	printf("typed observation: %zu/%zu/%zu probe-publication/paired-projection/callee-resolution allocation faults and retries passed\n", faults[38], faults[39], faults[40]);
+ 	printf("expression values: %zu/%zu/%zu delayed-code/computed-case/nested-case allocation faults and retries passed\n", faults[35], faults[36], faults[37]);
+ 	printf("function graph: dependent leaf/opaque/indexed-case/call schemas and witnesses, native-only reload, source-free resume and %zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu/%zu alignment/witness/split/join/beta/formation/indexed-split/indexed-join/indexed-motive/call/constructor-call/named-projection/helper-join/named-row/sequential/nested/duplicate/prefix/continuation/residual-motive/partial-view/partial-apply/partial-result/context-capture/context-beta/context-resume/context-motive allocation faults passed; foreign proof, forged receipt, malformed call and partial callables rejected\n",
+ 		faults[0], faults[1], faults[2], faults[3], faults[4], faults[5], faults[6], faults[7], faults[8], faults[9], faults[10], faults[11], faults[12], faults[13], faults[14], faults[15], faults[16], faults[17], faults[18], faults[19], faults[20], faults[21], faults[22], faults[23], faults[24], faults[25], faults[26]);
+--- /dev/null
++++ b/tests/function_graph_boundaries.py
+@@ -0,0 +1,97 @@
++#!/usr/bin/env python3
++"""Check typed helper locality through wrappers, sequencing and saved work."""
++
++import pathlib
++import re
++import subprocess
++import sys
++import tempfile
++
++compiler, checker, reader = [pathlib.Path(arg).resolve() for arg in sys.argv[1:]]
++fixtures = pathlib.Path(__file__).with_name("fixtures")
++
++
++def run(command, valid=True):
++	result = subprocess.run(list(map(str, command)), capture_output=True, timeout=180)
++	assert (result.returncode == 0) == valid, (command, result.returncode, result.stdout, result.stderr)
++	return result
++
++
++original = (fixtures / "function_graph_helper_locality.p").read_text()
++forwarded = original.replace("f :=", "wrapper := \\n : Nat => helper n;\nf :=", 1).replace(
++	"=> helper n;\nmain", "=> wrapper n;\nmain")
++sequenced = forwarded.replace("wrapper := \\n : Nat => helper n;", "wrapper := \\n : Nat => { copy := n; helper copy; };")
++partial = original.replace("helper := \\n : Nat =>", "poly := \\A : @ => \\n : Nat =>").replace(
++	"f :=", "helper := poly Nat;\nf :=", 1)
++programs = {"direct": original, "forwarded": forwarded, "sequenced": sequenced, "partial": partial,
++	"sequenced-partial": partial.replace("f :=", "wrapper := \\n : Nat => { copy := n; helper copy; };\nf :=", 1).replace(
++		"=> helper n;\nmain", "=> wrapper n;\nmain")}
++for name in programs:
++	programs[name] += "last_eq:=#Act last;last_eq::last==(Nat.succ Nat.zero);"
++
++nat = "Nat:=@{zero:*;succ:*->*;};"
++helper = "helper:=\\n:Nat=>n @zero=>Nat.zero @succ k=>Nat.succ k;"
++fixed = nat + "Bool:=@{false:*;true:*;};" + helper + \
++	"f:=\\b:Bool=>\\n:Nat=>b @false=>helper n @true=>Nat.succ (helper n);G:=@f;" \
++	"w:=\\n:Nat=>\\r:Nat=>\\p:(@helper) n r=>G.case0 n r p;" \
++	"w::(n:Nat)->(r:Nat)->(@helper) n r->G Bool.false n r;"
++programs["fixed"] = fixed
++programs["sequenced-fixed"] = fixed.replace(helper,
++	"helper:=\\n:Nat=>{copy:=n;copy @zero=>Nat.zero @succ k=>Nat.succ k;};")
++recursive = nat + "helper:=\\n:Nat=>n @zero=>Nat.zero @succ k=>Nat.succ *k;" \
++	"f:=\\x:Nat=>x @zero=>Nat.zero @succ n=>helper n;G:=@f;" \
++	"w:=\\n:Nat=>\\r:Nat=>\\p:(@helper) n r=>G.case1 n r p;" \
++	"w::(n:Nat)->(r:Nat)->(@helper) n r->G (Nat.succ n) r;"
++programs["recursive-helper"] = recursive
++programs["returned-callable"] = (fixtures / "function_graph_returned_function_call.p").read_text()
++programs["dependent-position"] = (fixtures / "graph_dependent_position.p").read_text()
++
++negative = {
++	"wrong-result": programs["sequenced"].replace("last==(Nat.succ Nat.zero)", "last==Nat.zero"),
++	"foreign-recursive-helper": recursive.replace("f:=", "other:=\\n:Nat=>n @zero=>Nat.zero @succ k=>Nat.succ *k;f:=", 1).replace(
++		"\\p:(@helper) n r=>", "\\p:(@other) n r=>"),
++	"missing-branch": original.replace("\n\t@case2 k => Nat.succ k", ""),
++}
++
++with tempfile.TemporaryDirectory(prefix="a-program-helper-boundaries-") as directory:
++	work = pathlib.Path(directory)
++	for name, text in programs.items():
++		source, native = work / (name + ".p"), work / (name + ".a")
++		source.write_text(text)
++		result = run([compiler, "--fuel", 1000000, 1000000, source, native])
++		assert b"compiled:" in result.stdout, result.stdout
++		total = int(re.search(rb"compiled: validation=\d+ work=(\d+);", result.stdout)[1])
++		root = "last_eq" if "last_eq:=" in text else "w"
++		run([checker, native, root])
++		if name in ["sequenced", "sequenced-partial", "sequenced-fixed"]:
++			pending = work / "pending.a"
++			for cut in [0, total // 2, total - 1]:
++				run([compiler, "--fuel", 1000000, cut, source, pending]); source.unlink()
++				run([compiler, "--fuel", 1000000, total - cut, pending, pending])
++				assert native.read_bytes() == pending.read_bytes(), (name, cut)
++				source.write_text(text)
++			projected = work / "projected.p"
++			for cycle in range(3):
++				run([reader, "--source", native, projected])
++				output = projected.read_text()
++				assert all(token not in output for token in ["#binder", "#object", "elaboration_graph_", ":::"]), output
++				assert "::" in output, output
++				run([compiler, projected, native]); projected.unlink()
++				run([checker, native, root])
++		print("typed-helper-boundary:", name, "native checking and applicable replay/source cycles passed", flush=True)
++
++	for name, text in negative.items():
++		source, native = work / (name + ".p"), work / (name + ".a")
++		source.write_text(text); native.write_bytes(b"previous output\n")
++		run([compiler, source, native], valid=False)
++		assert native.read_bytes() == b"previous output\n", name
++
++	# Artifact providers require explicit source imports; source files can be gone.
++	prefix, client_text = programs["sequenced-partial"].split("read :=", 1)
++	provider_source, provider = work / "provider.p", work / "provider.a"
++	provider_source.write_text(prefix); run([compiler, provider_source, provider]); provider_source.unlink()
++	client, native = work / "client.p", work / "client.a"
++	client.write_text("#import Nat;#import poly;#import helper;#import wrapper;#import f;#import main;read :=" + client_text)
++	run([compiler, "--imports", provider, client, native]); client.unlink()
++	run([checker, native, "last_eq"])
++	print(f"typed helper boundaries: {len(programs)} positives, {len(negative)} semantic rejections, exact source-free replay, three source cycles and an artifact-only client passed")
+--- /dev/null
++++ b/tests/fixtures/function_graph_helper_locality.p
+@@ -0,0 +1,14 @@
++Nat := @{ zero : *; succ : * -> *; };
++helper := \n : Nat => n @zero => Nat.zero @succ k => Nat.succ k;
++f := \x : Nat => x @zero => Nat.zero @succ n => helper n;
++main := @f;
++read := \x : Nat => \y : Nat => \proof : @f x y => proof
++	@case0 => Nat.zero
++	@case1 => Nat.zero
++	@case2 k => Nat.succ k;
++zero := Nat.zero;
++one := Nat.succ zero;
++two := Nat.succ one;
++base := read zero (f zero) (@f).case0;
++middle := read one (f one) (@f).case1;
++last := read two (f two) ((@f).case2 zero);

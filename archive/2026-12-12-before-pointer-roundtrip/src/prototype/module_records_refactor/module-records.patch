@@ -1,0 +1,165 @@
+--- a/src/ir_rewrite/Makefile
++++ b/src/ir_rewrite/Makefile
+@@ -352,7 +352,7 @@
+ 	mkdir -p $(BUILD)
+ 	$(CC) $(CFLAGS) -I$(ROOT) $(ROOT)memory.c $(ROOT)store.c $(ROOT)core.c $(ROOT)tests/core.c -o $@
+ 
+-MODULE_SOURCES := $(addprefix $(ROOT),memory.c store.c core.c natural.c language.c declaration.c datatype.c stage_symbols.c compute.c hott.c pi.c module.c source_view.c module_graph.c text.c file.c artifact.c)
++MODULE_SOURCES := $(addprefix $(ROOT),memory.c store.c core.c natural.c language.c declaration.c datatype.c stage_symbols.c compute.c hott.c pi.c module.c module_records.c source_view.c module_graph.c text.c file.c artifact.c)
+ VERIFY_SOURCES := $(addprefix $(ROOT),verify.c conversion.c context_map.c pi_verify.c cbpv_verify.c datatype_compute.c datatype_signature.c datatype_position.c datatype_verify.c datatype_induction.c datatype_observe.c datatype_induction_verify.c datatype_relation.c datatype_hott.c hott_verify.c hott_boundary.c cbpv_hott.c pi_family.c inferred.c rewrite.c source_result.c scalar.c freshness.c checkpoint.c runtime.c)
+ 
+ .PHONY: check-artifact
+--- a/src/ir_rewrite/module.c
++++ b/src/ir_rewrite/module.c
+@@ -125,15 +125,6 @@
+ 	return token.length == strlen(name) && !memcmp(token.text, name, token.length);
+ }
+ 
+-void ir_module_init(struct ir_module *module, struct ir_pi *pi) { *module = (struct ir_module){.pi = pi}; }
+-void ir_module_destroy(struct ir_module *module)
+-{
+-	ir_namespace_destroy(&module->names); ir_namespace_destroy(&module->identities);
+-	free(module->statements); free(module->dependencies);
+-	ir_source_view_destroy(&module->source);
+-	*module = (struct ir_module){0};
+-}
+-
+ static void source_mark(struct parser *p, struct token token, enum ir_source_role role,
+ 	const struct ir_term *resolved, size_t binding)
+ {
+@@ -188,30 +179,18 @@
+ 		p->reader.token.ordinal - first, name, term, type) || fail(p, "invalid source item or allocation failure");
+ }
+ 
+-const struct ir_term *ir_module_export(const struct ir_module *module, const char *name, size_t length)
+-{
+-	for (size_t i = module->count; i; --i) {
+-		const struct ir_statement *statement = &module->statements[i - 1];
+-		if (statement->kind == IR_DEFINITION && strlen(statement->name) == length && !memcmp(statement->name, name, length))
+-			return statement->term;
+-	}
+-	return NULL;
+-}
+-
+ static int append(struct parser *p, enum ir_statement_kind kind, struct token name,
+ 	const struct ir_term *term, const struct ir_term *type)
+ {
+ 	struct ir_module *module = p->module;
+-	if (!term || !ir_reserve((void **)&module->statements, &module->capacity, module->count + 1, sizeof(*module->statements)))
+-		return fail(p, "allocation failure");
++	if (!term) return fail(p, "allocation failure");
+ 	const char *label = NULL;
+ 	if (kind == IR_DEFINITION) {
+ 		if (!ir_namespace_add(&module->names, module->pi->language->graph, name.text, name.length, term)) return fail(p, "allocation failure");
+ 		if (!source_name(p, name, term)) return 0;
+ 		label = module->names.items[module->names.count - 1].name;
+ 	}
+-	module->statements[module->count++] = (struct ir_statement){kind, label, term, type};
+-	return 1;
++	return ir_module_emit(module, NULL, kind, label, term, type) || fail(p, "allocation failure");
+ }
+ 
+ static const struct ir_term *expression(struct parser *);
+@@ -848,39 +827,3 @@
+ 	if (!result && !diagnostic->message) diagnostic->message = "source presentation does not describe its retained graph";
+ 	return result;
+ }
+-
+-int ir_module_emit(struct ir_module *module, struct ir_table *assurances, enum ir_statement_kind kind,
+-	const char *name, const struct ir_term *term, const struct ir_term *type)
+-{
+-	if (kind == IR_ASSURANCE && assurances) {
+-		struct ir_entry *prior = ir_table_find(assurances, term, type, 0);
+-		if (prior && prior->first) return 1;
+-		if (!ir_table_put(assurances, term, type, 0, term)) return 0;
+-	}
+-	if (!ir_reserve((void **)&module->statements, &module->capacity, module->count + 1, sizeof(*module->statements))) return 0;
+-	module->statements[module->count++] = (struct ir_statement){kind, name, term, type};
+-	return 1;
+-}
+-
+-int ir_module_source_matches(const struct ir_module *module)
+-{
+-	if (!module || !ir_source_view_valid(&module->source)) return 0;
+-	size_t cursor = 0;
+-	for (size_t i = 0; i < module->source.item_count; ++i) {
+-		const struct ir_source_item *item = &module->source.items[i];
+-		if (item->kind == IR_SOURCE_IMPORT) continue;
+-		while (cursor < module->count && (module->statements[cursor].kind == IR_REQUIRED ||
+-			module->statements[cursor].kind == IR_ASSURANCE)) ++cursor;
+-		if (cursor == module->count) return 0;
+-		const struct ir_statement *statement = &module->statements[cursor++];
+-		int definition = item->kind == IR_SOURCE_DEFINITION;
+-		if (statement->kind != (definition ? IR_DEFINITION : IR_EXPECTATION)) return 0;
+-		if (definition && strcmp(statement->name, module->source.tokens[item->name].text)) return 0;
+-		if (module->artifact && !item->result) return 0;
+-		if (statement->term != (item->result ? item->result : item->term)) return 0;
+-		if (!item->result && !definition && statement->type != item->type) return 0;
+-	}
+-	for (; cursor < module->count; ++cursor)
+-		if (module->statements[cursor].kind == IR_DEFINITION || module->statements[cursor].kind == IR_EXPECTATION) return 0;
+-	return 1;
+-}
+--- /dev/null
++++ b/src/ir_rewrite/module_records.c
+@@ -0,0 +1,60 @@
++#include "module.h"
++#include "store.h"
++
++#include <stdlib.h>
++#include <string.h>
++
++void ir_module_init(struct ir_module *module, struct ir_pi *pi) { *module = (struct ir_module){.pi = pi}; }
++void ir_module_destroy(struct ir_module *module)
++{
++	ir_namespace_destroy(&module->names); ir_namespace_destroy(&module->identities);
++	free(module->statements); free(module->dependencies);
++	ir_source_view_destroy(&module->source);
++	*module = (struct ir_module){0};
++}
++
++const struct ir_term *ir_module_export(const struct ir_module *module, const char *name, size_t length)
++{
++	for (size_t i = module->count; i; --i) {
++		const struct ir_statement *statement = &module->statements[i - 1];
++		if (statement->kind == IR_DEFINITION && strlen(statement->name) == length && !memcmp(statement->name, name, length))
++			return statement->term;
++	}
++	return NULL;
++}
++
++int ir_module_emit(struct ir_module *module, struct ir_table *assurances, enum ir_statement_kind kind,
++	const char *name, const struct ir_term *term, const struct ir_term *type)
++{
++	if (kind == IR_ASSURANCE && assurances) {
++		struct ir_entry *prior = ir_table_find(assurances, term, type, 0);
++		if (prior && prior->first) return 1;
++		if (!ir_table_put(assurances, term, type, 0, term)) return 0;
++	}
++	if (!ir_reserve((void **)&module->statements, &module->capacity, module->count + 1, sizeof(*module->statements))) return 0;
++	module->statements[module->count++] = (struct ir_statement){kind, name, term, type};
++	return 1;
++}
++
++int ir_module_source_matches(const struct ir_module *module)
++{
++	if (!module || !ir_source_view_valid(&module->source)) return 0;
++	size_t cursor = 0;
++	for (size_t i = 0; i < module->source.item_count; ++i) {
++		const struct ir_source_item *item = &module->source.items[i];
++		if (item->kind == IR_SOURCE_IMPORT) continue;
++		while (cursor < module->count && (module->statements[cursor].kind == IR_REQUIRED ||
++			module->statements[cursor].kind == IR_ASSURANCE)) ++cursor;
++		if (cursor == module->count) return 0;
++		const struct ir_statement *statement = &module->statements[cursor++];
++		int definition = item->kind == IR_SOURCE_DEFINITION;
++		if (statement->kind != (definition ? IR_DEFINITION : IR_EXPECTATION)) return 0;
++		if (definition && strcmp(statement->name, module->source.tokens[item->name].text)) return 0;
++		if (module->artifact && !item->result) return 0;
++		if (statement->term != (item->result ? item->result : item->term)) return 0;
++		if (!item->result && !definition && statement->type != item->type) return 0;
++	}
++	for (; cursor < module->count; ++cursor)
++		if (module->statements[cursor].kind == IR_DEFINITION || module->statements[cursor].kind == IR_EXPECTATION) return 0;
++	return 1;
++}

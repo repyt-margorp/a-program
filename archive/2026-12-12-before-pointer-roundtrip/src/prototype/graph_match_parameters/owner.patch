@@ -1,0 +1,510 @@
+--- a/src/ir_rewrite/Makefile
++++ b/src/ir_rewrite/Makefile
+@@ -419,7 +419,7 @@
+ $(BUILD)/proof_find_test: $(MODULE_SOURCES) $(VERIFY_SOURCES) $(ROOT)cbpv.c $(wildcard $(ROOT)*.h) $(ROOT)stage_symbols.def $(ROOT)tests/proof_find.c
+ 	mkdir -p $(BUILD)
+ 	$(CC) $(CFLAGS) -I$(ROOT) $(MODULE_SOURCES) $(VERIFY_SOURCES) $(ROOT)cbpv.c $(ROOT)tests/proof_find.c -o $@
+-ELABORATION_SOURCES := $(addprefix $(ROOT),pattern.c elaboration_application.c elaboration.c elaboration_code.c elaboration_pi.c elaboration_pi_hint.c elaboration_cbpv.c elaboration_hott.c elaboration_pi_action.c elaboration_datatype.c elaboration_datatype_context.c elaboration_datatype_action.c elaboration_induction.c elaboration_declaration.c elaboration_graph.c elaboration_graph_plan.c elaboration_graph_scope.c elaboration_graph_observation.c elaboration_graph_recursion.c elaboration_graph_expression.c elaboration_match.c elaboration_match_family.c elaboration_match_index.c elaboration_match_hint.c elaboration_match_refine.c elaboration_match_check.c elaborator.c)
++ELABORATION_SOURCES := $(addprefix $(ROOT),pattern.c elaboration_application.c elaboration.c elaboration_code.c elaboration_pi.c elaboration_pi_hint.c elaboration_cbpv.c elaboration_hott.c elaboration_pi_action.c elaboration_datatype.c elaboration_datatype_context.c elaboration_datatype_action.c elaboration_induction.c elaboration_declaration.c elaboration_graph.c elaboration_graph_plan.c elaboration_graph_scope.c elaboration_graph_observation.c elaboration_graph_recursion.c elaboration_graph_expression.c elaboration_match.c elaboration_match_parameters.c elaboration_match_family.c elaboration_match_index.c elaboration_match_hint.c elaboration_match_refine.c elaboration_match_check.c elaborator.c)
+ 
+ .PHONY: check-function-graph check-function-graph-cli
+ check: check-function-graph check-function-graph-cli
+@@ -720,3 +720,8 @@
+ check: check-function-graph-boundaries
+ check-function-graph-boundaries: $(BUILD)/ir-compile $(BUILD)/ir-cert $(BUILD)/ir-tool
+ 	python3 $(ROOT)tests/function_graph_boundaries.py $(BUILD)/ir-compile $(BUILD)/ir-cert $(BUILD)/ir-tool
++
++.PHONY: check-match-parameters
++check: check-match-parameters
++check-match-parameters: $(BUILD)/ir-compile $(BUILD)/ir-cert $(BUILD)/ir-tool
++	python3 $(ROOT)tests/match_parameters.py $(BUILD)/ir-compile $(BUILD)/ir-cert $(BUILD)/ir-tool
+--- a/src/ir_rewrite/compile.c
++++ b/src/ir_rewrite/compile.c
+@@ -209,7 +209,7 @@
+ int ir_compiler_profile(struct ir_compiler *c, struct ir_checkpoints *checkpoints)
+ {
+ 	if (checkpoints->active || checkpoints->verifier != c->source->inferred->verifier || checkpoints->verifier->active) return 0;
+-	checkpoints->policy = c->policy; checkpoints->version = 110; checkpoints->freshness = &c->freshness; return 1;
++	checkpoints->policy = c->policy; checkpoints->version = 112; checkpoints->freshness = &c->freshness; return 1;
+ }
+ 
+ const struct ir_term *ir_compile_request(struct ir_compiler *c, const struct ir_module *input, struct ir_diagnostic *diagnostic)
+--- a/src/ir_rewrite/datatype_compute.c
++++ b/src/ir_rewrite/datatype_compute.c
+@@ -12,31 +12,25 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-/* A namespace prefix specializes only uniform leading constructor fields.
+- * Other indices still select a namespace, without asserting its result fiber.
+- * Every resulting application remains ordinary code for native checking. */
+-const struct ir_term *ir_datatype_namespace_constructor(struct ir_datatype_compute *owner,
+-	const struct ir_term *family, const struct ir_term *label, const struct ir_term *prefix)
+-{
+-	struct ir_datatypes *data = owner->data;
+-	const struct ir_term *result = NULL, *schemas, *signature, *cursor = prefix, *value;
++/* Descriptive uniform-field detection shared by namespace and match syntax.
++ * Native checking remains responsible for formation and every index equality. */
++int ir_datatype_uniform_prefix(struct ir_datatype_compute *owner,
++	const struct ir_term *family, size_t limit, size_t *result)
++{
++	struct ir_datatypes *data = owner->data;
++	const struct ir_term *schemas, *signature, *value;
+ 	struct namespace_parameter { const struct ir_object *binder; size_t index; } *parameters = NULL;
+ 	struct ir_table positions = {0};
+-	size_t count = 0, parameter_capacity = 0, uniform = 0;
+-	while (cursor != data->arguments_empty) {
+-		if (!ir_datatype_arguments_view(data, cursor, &value, &cursor)) goto done;
+-		++uniform;
+-	}
+-	result = ir_datatype_constructor(data, family, label);
+-	if (!result || !uniform) goto done;
++	size_t count = 0, parameter_capacity = 0, uniform = limit;
++	int status = -1;
+ 	if (!ir_datatype_family_view(data, family, NULL, NULL, &signature, &schemas) ||
+-		!(schemas = ir_datatype_schema_rows(data, schemas))) { result = NULL; goto done; }
+-	if (!ir_reserve((void **)&parameters, &parameter_capacity, uniform, sizeof(*parameters))) { result = NULL; goto done; }
++		!(schemas = ir_datatype_schema_rows(data, schemas))) goto done;
++	if (!ir_reserve((void **)&parameters, &parameter_capacity, uniform, sizeof(*parameters))) { status = -2; goto done; }
+ 	while (uniform && schemas != data->schemas_empty) {
+ 		const struct ir_term *row, *type, *tail, *domain, *indices, *returns[3];
+ 		const struct ir_object *self, *binder;
+ 		if (!ir_datatype_schemas_view(data, schemas, &row, &schemas) ||
+-			!ir_datatype_schema_view(data, row, NULL, &self, &type)) { result = NULL; goto done; }
++			!ir_datatype_schema_view(data, row, NULL, &self, &type)) goto done;
+ 		count = 0; ir_table_clear(&positions);
+ 		while (ir_pi_view(owner->pi, type, &domain, &binder, &tail)) {
+ 			struct ir_entry *old = ir_table_find(&positions, binder, NULL, 0);
+@@ -46,26 +40,45 @@
+ 			}
+ 			if (count < uniform) {
+ 				parameters[count] = (struct namespace_parameter){binder, count};
+-				if (!ir_table_put(&positions, binder, NULL, 0, &parameters[count])) { result = NULL; goto done; }
++				if (!ir_table_put(&positions, binder, NULL, 0, &parameters[count])) { status = -2; goto done; }
+ 			}
+ 			++count; type = tail;
+ 		}
+ 		if (uniform > count) uniform = count;
+-		if (!ir_cbpv_total_f(owner->cbpv, type, returns) ||
+-			ir_datatype_self_indices(data, owner->cbpv, self, signature, returns[2], &indices) != 1) { result = NULL; goto done; }
++		if (!ir_cbpv_total_f(owner->cbpv, type, returns)) goto done;
++		int found = ir_datatype_self_indices(data, owner->cbpv, self, signature, returns[2], &indices);
++		if (found != 1) { status = found < 0 ? -2 : -1; goto done; }
+ 		for (size_t i = 0; i < uniform; ++i) {
+ 			if (indices == data->indices_empty) { uniform = i; break; }
+-			if (!ir_datatype_arguments_view(data, indices, &value, &indices)) { result = NULL; goto done; }
++			if (!ir_datatype_arguments_view(data, indices, &value, &indices)) goto done;
+ 			if (!ir_reference_is(value, parameters[i].binder)) { uniform = i; break; }
+ 		}
+ 	}
++	*result = uniform; status = 1;
++done:
++	free(positions.entries); free(parameters); return status;
++}
++
++/* A namespace prefix supplies only the shared uniform leading fields. */
++const struct ir_term *ir_datatype_namespace_constructor(struct ir_datatype_compute *owner,
++	const struct ir_term *family, const struct ir_term *label, const struct ir_term *prefix)
++{
++	struct ir_datatypes *data = owner->data;
++	const struct ir_term *cursor = prefix, *value;
++	size_t count = 0, uniform;
++	while (cursor != data->arguments_empty) {
++		if (!ir_datatype_arguments_view(data, cursor, &value, &cursor)) return NULL;
++		++count;
++	}
++	const struct ir_term *result = ir_datatype_constructor(data, family, label);
++	if (!result || !count) return result;
++	if (ir_datatype_uniform_prefix(owner, family, count, &uniform) != 1) return NULL;
+ 	cursor = prefix;
+ 	for (size_t i = 0; result && i < uniform; ++i) {
+-		if (!ir_datatype_arguments_view(data, cursor, &value, &cursor)) { result = NULL; break; }
++		if (!ir_datatype_arguments_view(data, cursor, &value, &cursor)) return NULL;
+ 		result = ir_application(data->language->graph, result, value);
+ 	}
+-done:
+-	free(positions.entries); free(parameters); return result;
++	return result;
+ }
+ 
+ int ir_datatype_constructed(struct ir_datatype_compute *owner, const struct ir_term *term,
+--- a/src/ir_rewrite/datatype_compute.h
++++ b/src/ir_rewrite/datatype_compute.h
+@@ -13,6 +13,10 @@
+ };
+ int ir_datatype_compute_init(struct ir_datatype_compute *, struct ir_datatypes *, struct ir_pi *, struct ir_cbpv *);
+ struct ir_rule ir_datatype_compute_rule(struct ir_datatype_compute *);
++/* Describe the longest uniform leading constructor/index prefix, bounded by
++ * limit. No type judgement is established. 1 success, -1 malformed, -2 resource failure. */
++int ir_datatype_uniform_prefix(struct ir_datatype_compute *,
++	const struct ir_term *family, size_t limit, size_t *count);
+ /* Propose a constructor with uniform leading fields supplied by a namespace
+  * code prefix. This grants no formation, index equality or typing evidence. */
+ const struct ir_term *ir_datatype_namespace_constructor(struct ir_datatype_compute *,
+--- a/src/ir_rewrite/elaboration_datatype.h
++++ b/src/ir_rewrite/elaboration_datatype.h
+@@ -26,6 +26,10 @@
+ 	const struct ir_term *path_finish;
+ 	const struct ir_term *signature, *index_domain, *rows_signature, *code_rows, *code_apply;
+ 	const struct ir_term *specialize;
++	/* Optional source label view; never changes the admitted native family. */
++	void *match_view_state;
++	int (*match_view)(void *, const struct ir_term *family,
++		const struct ir_term *branches, const struct ir_term **result);
+ };
+ int ir_elaboration_datatype_init(struct ir_elaboration_datatype *, struct ir_elaboration *,
+ 	struct ir_datatype_verifier *, struct ir_pi_verifier *, struct ir_cbpv_verifier *);
+--- a/src/ir_rewrite/elaboration_graph.c
++++ b/src/ir_rewrite/elaboration_graph.c
+@@ -2,6 +2,8 @@
+ #include "elaboration_graph_scope.h"
+ #include "declaration.h"
+ #include "stage_symbols.h"
++
++#include <string.h>
+ 
+ static const struct ir_term *apply(struct ir_elaboration_graph *owner, const struct ir_term *op,
+ 	size_t count, const struct ir_term *const *arguments)
+@@ -153,8 +155,40 @@
+ 	return *result ? 1 : -2;
+ }
+ 
++/* The archived source spelling names the same unique opaque constructor.
++ * The native schema, seal, fields and coverage requirements stay canonical. */
++static int match_view(void *state, const struct ir_term *family,
++	const struct ir_term *branches, const struct ir_term **result)
++{
++	struct ir_elaboration_graph *owner = state;
++	struct ir_datatypes *data = owner->datatype->rules->data;
++	const struct ir_term *seal, *rows, *row, *label;
++	*result = branches;
++	if (!ir_datatype_family_view(data, family, &seal, NULL, NULL, &rows) || seal != owner->opaque_origin) return 1;
++	rows = ir_datatype_schema_rows(data, rows);
++	if (!rows || !ir_datatype_schemas_view(data, rows, &row, &rows) || rows != data->schemas_empty ||
++		!ir_datatype_schema_view(data, row, &label, NULL, NULL)) return -1;
++	const char *name = ir_label_view(label, IR_LABEL_CONSTRUCTOR);
++	if (!name || strcmp(name, "call")) return -1;
++	const struct ir_term *reverse = data->branches_empty;
++	while (branches != data->branches_empty) {
++		const struct ir_term *head, *entry[2], *source_label, *body;
++		if (!ir_spine(branches, 2, &head, entry) || head != data->branches_push ||
++			!ir_datatype_branch_view(data, entry[0], &source_label, &body)) return -1;
++		name = ir_label_view(source_label, IR_LABEL_CONSTRUCTOR);
++		if (!name) return -1;
++		row = !strcmp(name, "case0") ? ir_datatype_branch(data, label, body) : entry[0];
++		reverse = row ? ir_datatype_branches_push(data, row, reverse) : NULL;
++		if (!reverse) return -2;
++		branches = entry[1];
++	}
++	*result = ir_datatype_branches_reverse(data, reverse);
++	return *result ? 1 : -2;
++}
++
+ int ir_elaboration_graph_init(struct ir_elaboration_graph *owner, struct ir_elaboration_datatype *datatype)
+ {
++	if (datatype->match_view) return 0;
+ 	*owner = (struct ir_elaboration_graph){.datatype = datatype};
+ 	struct ir_language *language = datatype->source->inferred->verifier->language;
+ 	owner->prepare = ir_stage_symbol(language, IR_STAGE_GRAPH_PREPARE);
+@@ -193,11 +227,13 @@
+ 	owner->syntax = ir_stage_symbol(language, IR_STAGE_GRAPH_SOURCE);
+ 	owner->project = ir_stage_symbol(language, IR_STAGE_GRAPH_PROJECT);
+ 	owner->opaque_origin = ir_stage_graph_origin(language);
+-	return owner->observation && owner->observed && owner->probe_phase && owner->probe_ready && owner->prepare && owner->helper && owner->callee && owner->named_call && owner->trace_join && owner->partial && owner->partial_ready && owner->case_context && owner->resume_context && owner->recursive_callee && owner->recursive_call && owner->recursive_bind && owner->recursive_bound && owner->hypothesis && owner->start && owner->ready && owner->formed && owner->plan && owner->planned && owner->scan && owner->applied && owner->code && owner->split &&
++	int ready = owner->observation && owner->observed && owner->probe_phase && owner->probe_ready && owner->prepare && owner->helper && owner->callee && owner->named_call && owner->trace_join && owner->partial && owner->partial_ready && owner->case_context && owner->resume_context && owner->recursive_callee && owner->recursive_call && owner->recursive_bind && owner->recursive_bound && owner->hypothesis && owner->start && owner->ready && owner->formed && owner->plan && owner->planned && owner->scan && owner->applied && owner->code && owner->split &&
+ 		owner->join && owner->built && owner->node && owner->rows && owner->finish && owner->result && owner->syntax && owner->project &&
+ 		ir_declaration_view(owner->opaque_origin) &&
+ 		ir_elaboration_owner(datatype->source, (struct ir_elaboration_owner){
+ 			.owner = ir_stage_owner(IR_STAGE_DOMAIN_GRAPH), .state = owner, .synthesize = synthesize});
++	if (ready) { datatype->match_view_state = owner; datatype->match_view = match_view; }
++	return ready;
+ }
+ 
+ const struct ir_term *ir_elaboration_graph_request(struct ir_elaboration_graph *owner,
+--- a/src/ir_rewrite/elaboration_match.c
++++ b/src/ir_rewrite/elaboration_match.c
+@@ -161,6 +161,16 @@
+ 		 * only its native subject would erase explicit named-call lineage. */
+ 		a[1] = ir_elaboration_binding(source, a[1], value.subject, a[4]);
+ 		if (!a[1]) return -2;
++		if (owner->match_view) {
++			int status = owner->match_view(owner->match_view_state, family, a[3], &a[3]);
++			if (status != 1) return status;
++		}
++		if (a[2] != data->match_infer) {
++			const struct ir_term *indices;
++			if (!ir_datatype_type_view(data, value.classifier, NULL, &indices)) return -1;
++			int status = ir_elaboration_match_parameters(adapter, family, indices, &a[2], &a[3]);
++			if (status < 0) return status;
++		}
+ 		if (a[2] == data->match_infer) {
+ 			const struct ir_term *last = ir_elaboration_match_family(adapter, a[0], a[1], family, a[3], value.subject);
+ 			if (!last) return -1;
+--- a/src/ir_rewrite/elaboration_match.h
++++ b/src/ir_rewrite/elaboration_match.h
+@@ -14,6 +14,11 @@
+ 	const struct ir_term *check_scrutinee, *check_branch;
+ 	const struct ir_term *branch_template;
+ };
++/* Complete omitted uniform source parameters using the actual fiber.
++ * Returns 1 candidate, 0 unchanged, -1 malformed, -2 resource failure. */
++int ir_elaboration_match_parameters(struct ir_elaboration_match *,
++	const struct ir_term *family, const struct ir_term *indices,
++	const struct ir_term **motive, const struct ir_term **branches);
+ int ir_elaboration_match_init(struct ir_elaboration_match *, struct ir_elaboration_induction *);
+ int ir_elaboration_match_synthesize(struct ir_elaboration_match *,
+ 	const struct ir_elaboration_input *, const struct ir_term **);
+--- a/src/ir_rewrite/elaboration_match_check.c
++++ b/src/ir_rewrite/elaboration_match_check.c
+@@ -240,6 +240,11 @@
+ 		!ir_datatype_type_view(data, value.classifier, &family, &actuals)) return -1;
+ 	a[1] = ir_elaboration_binding(source, a[1], value.subject, a[4]);
+ 	if (!a[1]) return -2;
++	struct ir_elaboration_datatype *owner = adapter->induction->datatype;
++	if (!probing && owner->match_view) {
++		int status = owner->match_view(owner->match_view_state, family, a[2], &a[2]);
++		if (status != 1) return status;
++	}
+ 	if (probing) {
+ 		if (!ir_inferred_view(source->inferred, a[6], NULL, &probe)) { out->argument = 6; return 2; }
+ 		if (probe.kind != IR_COMPUTATION || !ir_same_context(&probe, &value)) return -1;
+--- /dev/null
++++ b/src/ir_rewrite/elaboration_match_parameters.c
+@@ -0,0 +1,76 @@
++#include "elaboration_match.h"
++#include "memory.h"
++
++#include <stdlib.h>
++
++/* Complete syntax only. Beta at the actual uniform parameters recovers the
++ * authored motive; native induction checks the full generalized candidate. */
++int ir_elaboration_match_parameters(struct ir_elaboration_match *adapter,
++	const struct ir_term *family, const struct ir_term *indices,
++	const struct ir_term **motive, const struct ir_term **branches)
++{
++	struct ir_datatype_compute *owner = adapter->induction->rules->compute;
++	struct ir_datatypes *data = owner->data;
++	struct ir_graph *graph = data->language->graph;
++	const struct ir_term *signature, *cursor = *motive;
++	size_t expected = 1, supplied = 0;
++	if (!ir_datatype_family_view(data, family, NULL, NULL, &signature, NULL)) return -1;
++	while (signature != data->indices_empty) {
++		if (!ir_datatype_indices_view(data, signature, NULL, NULL, NULL, &signature) || expected == SIZE_MAX) return -1;
++		++expected;
++	}
++	while (cursor->kind == IR_LAMBDA) { ++supplied; cursor = cursor->as.lambda.body; }
++	if (!supplied || supplied >= expected) return 0;
++	size_t omitted = expected - supplied, uniform;
++	int prefix = ir_datatype_uniform_prefix(owner, family, omitted, &uniform);
++	if (prefix != 1) return prefix;
++	if (uniform != omitted) return 0;
++	if (omitted > SIZE_MAX / sizeof(const struct ir_term *)) return -2;
++	const struct ir_term **actuals = ir_malloc(omitted * sizeof(*actuals));
++	if (!actuals) return -2;
++	int status = -1;
++	for (size_t i = 0; i < omitted; ++i)
++		if (!ir_datatype_arguments_view(data, indices, &actuals[i], &indices)) goto done;
++	const struct ir_term *rows = *branches, *result = data->branches_empty, *completed = *motive;
++	while (rows != data->branches_empty) {
++		const struct ir_term *head, *entry[2], *label, *body;
++		if (!ir_spine(rows, 2, &head, entry) || head != data->branches_push ||
++			!ir_datatype_branch_view(data, entry[0], &label, &body)) goto done;
++		struct ir_datatype_branch_description description = {0};
++		int described = ir_datatype_describe_branch(owner, family, label, NULL, 1, &description);
++		if (described != 1) { ir_datatype_branch_description_destroy(&description); status = -2; goto done; }
++		cursor = body; supplied = 0;
++		while (cursor->kind == IR_LAMBDA && cursor->as.lambda.body->kind == IR_LAMBDA) {
++			++supplied; cursor = cursor->as.lambda.body->as.lambda.body;
++		}
++		size_t missing = supplied <= description.count ? description.count - supplied : 0;
++		if (missing < omitted) { ir_datatype_branch_description_destroy(&description); goto done; }
++		for (size_t i = 0; i < missing; ++i) if (!description.fields[i].index) {
++			ir_datatype_branch_description_destroy(&description); goto done;
++		}
++		ir_datatype_branch_description_destroy(&description);
++		/* Include every omitted field, preserving the original trailing-field
++		 * convention. Only the uniform prefix abstracts captured actuals. */
++		for (size_t i = missing; body && i; --i) {
++			const struct ir_term *abstraction;
++			if (i <= omitted) abstraction = ir_abstract_term(graph, body, actuals[i - 1]);
++			else {
++				const struct ir_object *key = ir_object_create(graph, IR_BINDER, NULL, NULL);
++				abstraction = key ? ir_lambda(graph, key, body) : NULL;
++			}
++			const struct ir_object *ih = ir_object_create(graph, IR_BINDER, NULL, NULL);
++			body = abstraction && ih ? ir_lambda(graph, ih, abstraction->as.lambda.body) : NULL;
++			body = body ? ir_lambda(graph, abstraction->as.lambda.binder, body) : NULL;
++		}
++		const struct ir_term *row = body ? ir_datatype_branch(data, label, body) : NULL;
++		result = row ? ir_datatype_branches_push(data, row, result) : NULL;
++		if (!result) { status = -2; goto done; }
++		rows = entry[1];
++	}
++	for (size_t i = omitted; completed && i; --i) completed = ir_abstract_term(graph, completed, actuals[i - 1]);
++	result = completed ? ir_datatype_branches_reverse(data, result) : NULL;
++	if (!result) { status = -2; goto done; }
++	*motive = completed; *branches = result; status = 1;
++done:
++	free(actuals); return status;
++}
+--- a/src/ir_rewrite/tests/context_refinement_builders.c
++++ b/src/ir_rewrite/tests/context_refinement_builders.c
+@@ -150,8 +150,63 @@
+ 	ir_elaborator_destroy(&e); assert(ir_runtime_destroy(&r)); return count;
+ }
+ 
++/* The completion proposes syntax only. CLI controls check its native proof;
++ * every allocation failure must preserve both authored output pointers. */
++static size_t parameter_trial(size_t after, int both)
++{
++	struct ir_runtime r; struct ir_elaborator e;
++	assert(ir_runtime_init(&r) && ir_elaborator_init(&e, &r));
++	struct ir_datatypes *data = &r.datatypes;
++	const struct ir_term *a = key(&r), *b = key(&r), *x = key(&r), *y = key(&r), *self = key(&r);
++	const struct ir_term *actual = key(&r), *second = key(&r), *formal = key(&r), *ih = key(&r), *z = key(&r);
++	const struct ir_term *domain = ir_universe(&r.pi, "0"), *bound = ir_universe(&r.pi, "1");
++	const struct ir_term *signature = ir_datatype_indices_push(data, domain, bound, b->as.reference, data->indices_empty);
++	signature = ir_datatype_indices_push(data, domain, bound, a->as.reference, signature);
++	const struct ir_term *arguments = ir_datatype_arguments_push(data, y, data->indices_empty);
++	arguments = ir_datatype_arguments_push(data, x, arguments);
++	const struct ir_term *output = ir_datatype_code_apply(data, &r.cbpv, self, arguments);
++	const struct ir_term *row_type = ir_pi_type(&r.pi, domain, y->as.reference, returning(&r, output));
++	row_type = ir_pi_type(&r.pi, domain, x->as.reference, row_type);
++	const struct ir_term *label = ir_label(&r.scalars, IR_LABEL_CONSTRUCTOR, "box", 3);
++	const struct ir_term *rows = ir_datatype_schemas_push(data,
++		ir_datatype_schema(data, label, self->as.reference, row_type), data->schemas_empty);
++	const struct ir_term *family = ir_datatype_family(data, ir_declaration(&r.language), bound, signature, rows);
++	const struct ir_term *indices = ir_datatype_arguments_push(data, second, data->indices_empty);
++	indices = ir_datatype_arguments_push(data, actual, indices);
++	const struct ir_term *motive = ir_lambda(r.graph, z->as.reference, returning(&r, actual));
++	const struct ir_term *body = actual;
++	if (!both) {
++		motive = ir_lambda(r.graph, formal->as.reference, motive);
++		body = ir_lambda(r.graph, formal->as.reference, ir_lambda(r.graph, ih->as.reference, body));
++	}
++	const struct ir_term *branches = ir_datatype_branches_push(data,
++		ir_datatype_branch(data, label, body), data->branches_empty);
++	const struct ir_term *old_motive = motive, *old_branches = branches;
++	assert(family && indices && motive && branches);
++	struct ir_memory_scope memory; ir_memory_begin(&memory, after);
++	int status = ir_elaboration_match_parameters(&e.match, family, indices, &motive, &branches);
++	int failed = ir_memory_end(&memory);
++	size_t attempts = memory.attempts;
++	if (after == SIZE_MAX) assert(!failed && status == 1 && motive != old_motive && branches != old_branches);
++	else {
++		assert(failed && status < 0 && motive == old_motive && branches == old_branches);
++		assert(ir_elaboration_match_parameters(&e.match, family, indices, &motive, &branches) == 1);
++	}
++	const struct ir_term *instance = ir_datatype_motive_instance(data, motive, indices, z);
++	const struct ir_term *expected = returning(&r, actual);
++	assert(instance && expected && ir_alpha_equal(instance, expected) == 1);
++	ir_elaborator_destroy(&e); assert(ir_runtime_destroy(&r)); return attempts;
++}
++
+ int main(void)
+ {
++	size_t parameter_total = 0;
++	for (int both = 0; both < 2; ++both) {
++		size_t count = parameter_trial(SIZE_MAX, both); assert(count);
++		for (size_t i = 0; i < count; ++i) parameter_trial(i, both);
++		parameter_total += count;
++	}
++	printf("match-parameter-builders: one/two omitted parameters and %zu allocation failures/retries preserve authored pointers and motive instantiation\n", parameter_total);
+ 	size_t total = 0;
+ 	for (int use_parameter = 0; use_parameter < 16; ++use_parameter) {
+ 		size_t count = trial(SIZE_MAX, use_parameter); assert(count);
+--- /dev/null
++++ b/src/ir_rewrite/tests/match_parameters.py
+@@ -0,0 +1,76 @@
++#!/usr/bin/env python3
++"""Check uniform source parameter completion without changing native schemas."""
++
++import pathlib
++import re
++import subprocess
++import sys
++import tempfile
++
++compiler, checker, reader = [pathlib.Path(a).resolve() for a in sys.argv[1:]]
++fixture = pathlib.Path(__file__).with_name("fixtures") / "function_graph_opaque_specialization.p"
++original = fixture.read_text()
++programs = {
++	"original-comparator": original,
++	"canonical-comparator": original.replace("bound answer self=>general_decision A R h bound answer",
++		"left bound answer self=>general_decision A R left bound answer").replace(
++		"@case0 bound=>decide h bound", "@call left bound=>decide left bound"),
++	'generic-uniform': 'Bool:=@{false:*;true:*;};Box:=\\A:@=>@\\p:A=>{box:(x:A)->* x;};f:=\\A:@=>\\x:A=>\\b:Box A x=>b @(self=>Box A x) @box=>(Box A).box x;f::(A:@)->(x:A)->Box A x->Box A x;main:=f Bool Bool.false ((Box Bool).box Bool.false);main::Box Bool Bool.false;last_eq:=#Act main;last_eq::main==((Box Bool).box Bool.false);',
++	'generic-two-prefixes': 'Bool:=@{false:*;true:*;};Pair:=\\A:@=>@\\p:A=>@\\q:A=>{pair:(x:A)->(y:A)->* x y;};f:=\\A:@=>\\x:A=>\\y:A=>\\b:Pair A x y=>b @(self=>Pair A x y) @pair=>(Pair A).pair x y;f::(A:@)->(x:A)->(y:A)->Pair A x y->Pair A x y;main:=f Bool Bool.false Bool.true ((Pair Bool).pair Bool.false Bool.true);last_eq:=#Act main;last_eq::main==((Pair Bool).pair Bool.false Bool.true);',
++	'generic-multiple-constructors': 'Bool:=@{false:*;true:*;};Box:=\\A:@=>@\\p:A=>{first:(x:A)->* x;second:(x:A)->* x;};f:=\\A:@=>\\x:A=>\\b:Box A x=>b @(self=>Box A x) @first=>(Box A).first x @second=>(Box A).second x;f::(A:@)->(x:A)->Box A x->Box A x;main:=f Bool Bool.false ((Box Bool).second Bool.false);last_eq:=#Act main;last_eq::main==((Box Bool).second Bool.false);',
++}
++negative = {
++	'wrong-index': 'Bool:=@{false:*;true:*;};Box:=\\A:@=>@\\p:A=>{box:(x:A)->* x;};f:=\\x:Bool=>\\y:Bool=>\\b:Box Bool x=>b @(self=>Box Bool x) @box=>(Box Bool).box y;f::(x:Bool)->(y:Bool)->Box Bool x->Box Bool x;',
++	'foreign-label': 'Bool:=@{false:*;true:*;};D:=@{call:*;};f:=\\d:D=>d @case0=>Bool.true;f::D->Bool;',
++	'nonuniform-prefix': 'Bool:=@{false:*;true:*;};D:=@\\p:Bool=>{box:* Bool.true;};f:=\\x:Bool=>\\d:D x=>d @(self=>D x) @box=>D.box;f::(x:Bool)->D x->D x;',
++	"unknown-opaque-label": original.replace("@case0 bound", "@case1 bound"),
++	"duplicate-alias": original.replace("@case0 bound=>decide h bound",
++		"@case0 bound=>decide h bound @call bound=>decide h bound"),
++	"wrong-opaque-proof": original.replace("@yes proof=>proof", "@yes proof=>Bool.true"),
++}
++
++
++def run(arguments, valid=True):
++	result = subprocess.run(list(map(str, arguments)), capture_output=True, timeout=120)
++	assert result.returncode == (0 if valid else 1), (arguments, result.returncode, result.stdout, result.stderr)
++	return result
++
++
++with tempfile.TemporaryDirectory(prefix="ir-match-parameters-") as directory:
++	work = pathlib.Path(directory)
++	for name, text in programs.items():
++		source, target = work / (name + ".p"), work / (name + ".a")
++		source.write_text(text)
++		result = run([compiler, "--fuel", 1000000, 1000000, source, target])
++		total = int(re.search(rb"compiled: validation=\d+ work=(\d+);", result.stdout)[1])
++		root = "last_eq" if "last_eq" in text else "f"
++		run([checker, target, root])
++		pending = work / "pending.a"
++		for cut in sorted({0, total // 2, total - 1}):
++			run([compiler, "--fuel", 1000000, cut, source, pending]); source.unlink()
++			run([compiler, "--fuel", 1000000, total - cut, pending, pending])
++			assert pending.read_bytes() == target.read_bytes(), (name, cut)
++			source.write_text(text)
++		projected = work / "projected.p"
++		for cycle in range(3):
++			run([reader, "--source", target, projected])
++			output = projected.read_text()
++			assert "::" in output and all(x not in output for x in ["#object", "#binder", ":::", "elaboration_"]), output
++			run([compiler, projected, target]); projected.unlink()
++			run([checker, target, root])
++		print("match-parameters:", name, "native checking, exact source-free replay and three source cycles passed", flush=True)
++
++	for name, text in negative.items():
++		source, target = work / (name + ".p"), work / (name + ".a")
++		source.write_text(text); target.write_bytes(b"previous output\n")
++		run([compiler, source, target], False)
++		assert target.read_bytes() == b"previous output\n", name
++
++	text = programs["generic-multiple-constructors"]
++	provider_text, client_text = text.split("main:=", 1)
++	source, provider, client, target = [work / x for x in ["provider.p", "provider.a", "client.p", "client.a"]]
++	source.write_text(provider_text); run([compiler, source, provider]); source.unlink()
++	client.write_text("#import Bool;#import Box;#import f;main:=" + client_text)
++	run([compiler, "--imports", provider, client, target]); client.unlink()
++	run([checker, target, "last_eq"])
++	print(f"match-parameters: {len(programs)} positives, {len(negative)} semantic rejections, exact replay, source cycles and artifact-only import passed")
+--- /dev/null
++++ b/src/ir_rewrite/tests/fixtures/function_graph_opaque_specialization.p
+@@ -0,0 +1,13 @@
++Bool := @{
++	true : *;
++	false : *;
++};
++
++general_decision := \A:@ => \r:A->A->@ => \x:A => \y:A => @\answer:Bool => {
++	yes:r x y->* Bool.true;
++	no:r y x->* Bool.false;
++};
++
++// Original comparator proof: capture the first argument in its source view.
++f := \A:@=>\le:A->A->Bool=>\R:A->A->@=>\decide:(x:A)->(y:A)->general_decision A R x y (le x y)=>\h:A=>\pivot:A=>\comparison:(@le) h pivot Bool.true=>((comparison @(bound answer self=>general_decision A R h bound answer) @case0 bound=>decide h bound) @yes proof=>proof);
++f :: (A:@)->(le:A->A->Bool)->(R:A->A->@)->((x:A)->(y:A)->general_decision A R x y (le x y))->(h:A)->(pivot:A)->(@le) h pivot Bool.true->R h pivot;

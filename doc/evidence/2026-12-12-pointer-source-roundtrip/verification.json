@@ -1,0 +1,296 @@
+{
+  "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+  "scope": "Pointer engine restoration, ordinary source round-trip and checking speed. The retired structured-artifact compiler remains runnable in its snapshot.",
+  "pins": {
+    "src/compiler/Makefile": "9b1a0cb11cafa48875edb0cfd9556baec8586a5516b6437a63a10b9b6072fa0a",
+    "src/compiler/main.c": "6ed6e43032567ce48290a32725cc9118de55d9c67ff14134bcce2dc069172e5f",
+    "src/compiler/program.c": "c75e61a39934dc213238a20f3f8812ca49de786a2a2d4cfa926366b5f09bf3ba",
+    "src/compiler/program.h": "0ef6f905baa74fc02973fcf01bd8c3b07faebba6401117cfe2d8fecc1996ab3b",
+    "src/compiler/artifact/file.c": "9a0c40e83655653ac448ef99d2843381ec214b239b6dd329cc8196be87b6239a",
+    "src/compiler/artifact/file.h": "ff060919fdb9225b6a30eaba18165ef23b10a5474911b760c12fbc007e75df9d",
+    "tests/source_roundtrip.py": "7ae4a5e966151e476c66cbd5d1e258364d113f07c8c9ca43def80489bf7c1d4f",
+    "archive/2026-10-25-pre-ir-rewrite/src/synthesis_work.c": "e79d2990892c3c9754f2ade44ba120d3e49f2794136ddc226b4fa6d12ba402da",
+    "archive/2026-10-25-pre-ir-rewrite/src/graph.c": "7b4ec4e838c9a60194906ebf75c1b858cfd237773983bbf6b10a870c7ff008b0",
+    "archive/2026-10-25-pre-ir-rewrite/src/eval.c": "30db476fa09ad8f3aaed356fadbeebec97a8da537bc0c76c334ae33ccb031de6",
+    "archive/2026-10-25-pre-ir-rewrite/src/source_io.c": "4b94010dae73542f6a214509f3a03361174d7ee600518244795dc6fc551573f6",
+    "archive/2026-10-25-pre-ir-rewrite/src/synthesis.c": "4923ce54a5afc0aa60ffee090607f13884d4cd657e36684dcf6c0f3cf4ad574f",
+    "src/compiler/source_io.c": "d95dbbe711f0d18050bc0274086a2c41b7f9e51662b9a9943e1483c01a2d2ec5",
+    "src/compiler/source_io.h": "516177d4340f9d4dc38a2773c63daf1af6f2c2c1e8f1e8ae6dcb751eeccfd8b9"
+  },
+  "ordinary_and_save_timing": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "source_sha256": "921265eebe503d21980f02c12d3b1c90cdcdbac3545cd220b659dffd7b81173a",
+    "provider_sha256": "a674b893cd5d0dc1899e79238352c6167a536876393ae7f53b2a9de602b647e6",
+    "binaries": {
+      "archive": {
+        "path": "build/prototype/pointer-source-roundtrip/release-original-pointer/pointer-check",
+        "sha256": "578c5cd42d2538ab62d61b8e613b20d1b131e592f6423c2af924cf487669ee28"
+      },
+      "active": {
+        "path": "build/pointer/pointer-check",
+        "sha256": "8c9f328e4c6e95c47d08089a192539fa37cdee82dd6552ca47ad0f6504c1a196"
+      }
+    },
+    "command_options": [
+      "--steps",
+      "10000000",
+      "--legacy-intrinsic-dot",
+      "--imports",
+      "/home/repyt/workspace/a-program/tests/fixtures/sorted-proof-provider.p"
+    ],
+    "measurements": {
+      "check": {
+        "samples": {
+          "archive": [
+            {
+              "cpu_seconds": 0.8584079999999998,
+              "wall_seconds": 0.8587985440099146,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8316210000000002,
+              "wall_seconds": 0.8321714370104019,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8034629999999998,
+              "wall_seconds": 0.8041474139899947,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8935370000000002,
+              "wall_seconds": 0.8940711059840396,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8234139999999996,
+              "wall_seconds": 0.8239673229982145,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8087560000000007,
+              "wall_seconds": 0.8093025859852787,
+              "solve_steps": 601644
+            }
+          ],
+          "active": [
+            {
+              "cpu_seconds": 0.8259570000000003,
+              "wall_seconds": 0.8272032579989173,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8823129999999999,
+              "wall_seconds": 0.8828879459761083,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8085880000000003,
+              "wall_seconds": 0.8109111730009317,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8165409999999991,
+              "wall_seconds": 0.8168770269840024,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.800491000000001,
+              "wall_seconds": 0.8008247429970652,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8596319999999995,
+              "wall_seconds": 0.8602333369781263,
+              "solve_steps": 601644
+            }
+          ]
+        },
+        "median": {
+          "archive": {
+            "cpu_seconds": 0.8275174999999999,
+            "wall_seconds": 0.8280693800043082
+          },
+          "active": {
+            "cpu_seconds": 0.8212489999999997,
+            "wall_seconds": 0.8220401424914598
+          }
+        }
+      },
+      "save": {
+        "samples": {
+          "archive": [
+            {
+              "cpu_seconds": 0.8271700000000006,
+              "wall_seconds": 0.8380356029956602,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8827110000000005,
+              "wall_seconds": 0.8915304429829121,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8127910000000007,
+              "wall_seconds": 0.8235237350163516,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8693339999999985,
+              "wall_seconds": 0.8782205329916906,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8297589999999992,
+              "wall_seconds": 0.8372254979913123,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8798059999999985,
+              "wall_seconds": 0.8886626140156295,
+              "solve_steps": 601644
+            }
+          ],
+          "active": [
+            {
+              "cpu_seconds": 0.8433529999999987,
+              "wall_seconds": 0.8521952299925033,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8434920000000012,
+              "wall_seconds": 0.8511023219907656,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8431190000000015,
+              "wall_seconds": 0.8541542479943018,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8108599999999981,
+              "wall_seconds": 0.8196839809825178,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8248400000000018,
+              "wall_seconds": 0.8336921260051895,
+              "solve_steps": 601644
+            },
+            {
+              "cpu_seconds": 0.8418129999999984,
+              "wall_seconds": 0.8505793439981062,
+              "solve_steps": 601644
+            }
+          ]
+        },
+        "median": {
+          "archive": {
+            "cpu_seconds": 0.8495464999999989,
+            "wall_seconds": 0.8581280679936754
+          },
+          "active": {
+            "cpu_seconds": 0.8424659999999999,
+            "wall_seconds": 0.8508408329944359
+          }
+        }
+      }
+    },
+    "roundtrip": {
+      "source_sha256": "921265eebe503d21980f02c12d3b1c90cdcdbac3545cd220b659dffd7b81173a",
+      "archive_sha256": "87a1c2bd7a016157b5bcd261838051f7bfc2df6899b87fcf371f64fd006fa688",
+      "rebuilt_sha256": "87a1c2bd7a016157b5bcd261838051f7bfc2df6899b87fcf371f64fd006fa688"
+    }
+  },
+  "checks": {
+    "source_roundtrip_o2": {
+      "file": "build/prototype/pointer-source-roundtrip/release-o2/final.log",
+      "sha256": "dbfcfbe13ec0a8d1546954ca7496c022982c055fda64f713c85eb684390cfb46",
+      "exit_code": 0,
+      "verified_output": "source round-trip: generic Sorted, both save modes, multiple roots, exact images, nominal origins, tampered views and legacy loading passed"
+    },
+    "source_roundtrip_asan_ubsan": {
+      "file": "build/prototype/pointer-source-roundtrip/release-san/final.log",
+      "sha256": "632eec1023e8f4394a5bb48a2f3e5a3ae095b1111446db52747a314571541ead",
+      "exit_code": 0,
+      "verified_output": "source round-trip: generic Sorted, both save modes, multiple roots, exact images, nominal origins, tampered views and legacy loading passed"
+    },
+    "original_quick_sorted_o2": {
+      "file": "build/prototype/pointer-source-roundtrip/release-o2/final.log",
+      "sha256": "dbfcfbe13ec0a8d1546954ca7496c022982c055fda64f713c85eb684390cfb46",
+      "exit_code": 0,
+      "verified_output": "generic Sorted: audit boundary, explicit motives, complete proof and recompute images passed"
+    },
+    "original_quick_sorted_asan_ubsan": {
+      "file": "build/prototype/pointer-source-roundtrip/release-san/final.log",
+      "sha256": "632eec1023e8f4394a5bb48a2f3e5a3ae095b1111446db52747a314571541ead",
+      "exit_code": 0,
+      "verified_output": "generic Sorted: audit boundary, explicit motives, complete proof and recompute images passed"
+    },
+    "compatibility": {
+      "file": "build/prototype/pointer-source-roundtrip/release-o2/final.log",
+      "sha256": "dbfcfbe13ec0a8d1546954ca7496c022982c055fda64f713c85eb684390cfb46",
+      "exit_code": 0,
+      "verified_output": "source compatibility and selected results: 63/63 passed"
+    },
+    "ordinary_result": {
+      "file": "build/prototype/pointer-source-roundtrip/o2/final.log",
+      "sha256": "7de41b5431bc8b4d5e4043363b835cd6b99fe28edee4e5da63003a175bb99e5f",
+      "verified_output": "general QuickSort ordinary-result theorem and negative/image controls passed"
+    },
+    "provider_and_partition_variants": {
+      "file": "build/prototype/pointer-source-roundtrip/o2/roundtrip-final.log",
+      "sha256": "d2c8d2b7f7f7864132b6ca6e904b59acecf4ccbcad28f2d99c083873059073eb",
+      "verified_output": "derived LT: both providers and partition orders, universal Sorted/permutation witnesses, exact outputs, semantic partial images and invalid evidence passed"
+    },
+    "archived_image_compatibility": {
+      "file": "build/prototype/pointer-source-roundtrip/archived-image-load.log",
+      "sha256": "b8442ad3dff3deec732133eb7efb50671c68fd6ab2e418620259182eb2802e3f",
+      "verified_output": "done steps=601711"
+    },
+    "structured_archive": {
+      "file": "build/prototype/pointer-source-roundtrip/release-structured/check.log",
+      "sha256": "6fbc4e4eabd0f0e2d5429995a0b40fa40a2a07a9f5412a0c3d56496eec47dfc6",
+      "exit_code": 0,
+      "verified_output": "helpers: original-source acceptance, independent checks, actual results and replay passed"
+    },
+    "default_suite_o2": {
+      "file": "build/prototype/pointer-source-roundtrip/release-o2/final.log",
+      "sha256": "dbfcfbe13ec0a8d1546954ca7496c022982c055fda64f713c85eb684390cfb46",
+      "exit_code": 0,
+      "verified_output": "syntax inventory: 158 results match reviewed syntax expectations (not semantic acceptance)"
+    },
+    "image_api_compatibility_o2": {
+      "file": "build/prototype/pointer-source-roundtrip/release-o2/final.log",
+      "sha256": "dbfcfbe13ec0a8d1546954ca7496c022982c055fda64f713c85eb684390cfb46",
+      "exit_code": 0,
+      "verified_output": "image cli: materialized roots, inert resave, REPL and explicit archive-option retirement passed"
+    },
+    "execution": {
+      "file": "build/prototype/pointer-source-roundtrip/release-o2/final.log",
+      "sha256": "dbfcfbe13ec0a8d1546954ca7496c022982c055fda64f713c85eb684390cfb46",
+      "exit_code": 0,
+      "verified_output": "execution CLI: source/image runs, exact bytes, ordering, checked entry and I/O failure passed"
+    },
+    "original_archive": {
+      "file": "build/prototype/pointer-source-roundtrip/release-original-pointer/check.log",
+      "sha256": "59d339903eb3f9f251f4ececc48eac51cb529df5b92dcb1221778e829687c4fa",
+      "exit_code": 0,
+      "verified_output": "generic Sorted: audit boundary, explicit motives, complete proof and recompute images passed"
+    }
+  },
+  "archive_snapshot_inputs": {
+    "archive/2026-12-12-before-pointer-roundtrip/Makefile": "ba2d565d5e96ed3e7657bf0e6384758fed5967d7ef4bbfdae6bde427fb10917e",
+    "archive/2026-12-12-before-pointer-roundtrip/src/compiler/compute.c": "4cad7d5430a9ff434656aa5012d870b4adb167e17a7d403df0f72bd2daaed1a6",
+    "archive/2026-12-12-before-pointer-roundtrip/src/compiler/compile.c": "18d5a6194a2b255d85c50314f0b9452e29f6b0d6c3e8dac0400bc9b069dda50a",
+    "archive/2026-12-12-before-pointer-roundtrip/src/compiler/verify.c": "d48c782c8ae96240c735e6ae130c67ddfc6b8fa1ffc3efab76fd1ab3401321ca"
+  },
+  "archive_proof_scope": "Archive core builds all four tools and passes practical helper and resume tests. The original structured-artifact source assertion is pending. Its stored definition and prerequisites were independently verified.",
+  "tested_index_tree_before_final_documentation": "90732e2cb5f6c4ceec518a30f59dba50cac8400e",
+  "publication_checks": {
+    "active": "all check check-build-layout check-generic-sorted check-source-compatibility check-execution",
+    "sanitizers": "check-source-roundtrip check-generic-sorted",
+    "structured_archive": "all check-compute check-checkpoint check-source-cli check-quicksort-helpers",
+    "original_pointer_archive": "check-generic-sorted"
+  }
+}

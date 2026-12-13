@@ -1,0 +1,1 @@
+Bool:=@{false:*;true:*;};helper:=\x:Bool=>x;Pair:=@{pair:Bool->Bool->*;};f:=\x:Bool=>\y:Bool=>Pair.pair (x @false=>Bool.true @true=>Bool.false) (y @false=>Bool.true @true=>Bool.false);G:=@f;w:=G.case0;w::G Bool.false Bool.false (Pair.pair Bool.true Bool.true);

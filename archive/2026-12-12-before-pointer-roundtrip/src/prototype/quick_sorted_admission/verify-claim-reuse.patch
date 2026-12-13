@@ -1,0 +1,70 @@
+--- a/src/compiler/verify.c
++++ b/src/compiler/verify.c
+@@ -6,7 +6,13 @@
+ #include <stdlib.h>
+ 
+ static const char control_owner, data_owner, context_proof_owner;
+-struct ir_result_index { struct ir_table table; const struct ir_term *head; size_t epoch; };
++struct ir_result_index {
++	struct ir_table table;
++	const struct ir_term *head;
++	size_t epoch;
++	struct ir_table alpha_pairs;
++	size_t alpha_epoch;
++};
+ struct export_frame { const struct ir_term *term; unsigned next; int safe, owned; };
+ struct ir_exportability {
+ 	struct ir_table programs, nodes;
+@@ -301,13 +307,38 @@
+ 	return 0;
+ }
+ 
++/* These are independent root comparisons. Reuse only a completed alpha
++ * comparison of the same immutable nodes in this verification and collection
++ * epoch. Full proof premises still pass through the ordinary checker. */
++static int claim_alpha(struct ir_verifier *verifier, const struct ir_term *left, const struct ir_term *right)
++{
++	struct ir_result_index *index = verifier->active_index;
++	if (left == right || !index) return ir_alpha_equal(left, right);
++	struct ir_graph *graph = verifier->language->graph;
++	size_t epoch = ir_graph_epoch(graph);
++	if (epoch != index->alpha_epoch) {
++		ir_table_clear(&index->alpha_pairs);
++		index->alpha_epoch = epoch;
++	}
++	const struct ir_entry *known = ir_table_find(&index->alpha_pairs, left, right, 0);
++	if (known && known->first) return 1;
++	int equal = ir_alpha_equal(left, right);
++	if (equal != 1 || !ir_graph_owns(graph, left) || !ir_graph_owns(graph, right)) return equal;
++	if (index->alpha_pairs.count >= 262144) ir_table_clear(&index->alpha_pairs);
++	return ir_table_put(&index->alpha_pairs, left, right, 0, left) ? 1 : -1;
++}
++
+ static int claim(void *state, struct ir_verifier *verifier, const struct ir_term *const *arguments,
+ 	const struct ir_sequent *premises, struct ir_conclusion *conclusion)
+ {
+ 	struct ir_sequent *output = &conclusion->sequent;
+ 	(void)state;
+-	if (arguments[1] != verifier->sorts[premises[0].kind] || ir_alpha_equal(arguments[2], premises[0].context) != 1 ||
+-		ir_alpha_equal(arguments[3], premises[0].subject) != 1 || ir_alpha_equal(arguments[4], premises[0].classifier) != 1) return 0;
++	if (arguments[1] != verifier->sorts[premises[0].kind]) return 0;
++	const struct ir_term *roots[] = {premises[0].context, premises[0].subject, premises[0].classifier};
++	for (size_t i = 0; i < sizeof(roots) / sizeof(*roots); ++i) {
++		int equal = claim_alpha(verifier, arguments[i + 2], roots[i]);
++		if (equal != 1) return equal;
++	}
+ 	*output = premises[0]; return 1;
+ }
+ 
+@@ -578,7 +609,10 @@
+ {
+ 	if (!verification) return;
+ 	ir_graph_roots_end(&verification->roots);
+-	--verification->verifier->active; free(verification->index.table.entries); free(verification);
++	--verification->verifier->active;
++	free(verification->index.alpha_pairs.entries);
++	free(verification->index.table.entries);
++	free(verification);
+ }
+ 
+ enum ir_compute_status ir_verification_advance(struct ir_verification *verification, uint64_t budget)

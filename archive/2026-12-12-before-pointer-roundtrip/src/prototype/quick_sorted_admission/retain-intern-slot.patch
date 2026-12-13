@@ -1,0 +1,22 @@
+--- a/src/compiler/core.c
++++ b/src/compiler/core.c
+@@ -238,7 +238,11 @@
+ 	if (!graph || !first) return NULL;
+ 	struct ir_entry *entry = ir_table_find(&graph->terms, first, second, term.kind);
+ 	if (entry && entry->first) return entry->value;
++	size_t capacity = graph->terms.capacity;
+ 	if (!ir_table_prepare(&graph->terms)) return NULL;
++	/* Growth invalidates the slot found above. */
++	if (graph->terms.capacity != capacity)
++		entry = ir_table_find(&graph->terms, first, second, term.kind);
+ 	if (!graph->available) {
+ 		struct term_block *block = ir_calloc(1, sizeof(*block));
+ 		if (!block) return NULL;
+@@ -251,7 +255,6 @@
+ 	cell->live = 1; cell->mark = 0;
+ 	struct ir_term *stored = &cell->term;
+ 	*stored = term;
+-	entry = ir_table_find(&graph->terms, first, second, term.kind);
+ 	*entry = (struct ir_entry){first, second, stored, term.kind};
+ 	++graph->terms.count;
+ 	return stored;

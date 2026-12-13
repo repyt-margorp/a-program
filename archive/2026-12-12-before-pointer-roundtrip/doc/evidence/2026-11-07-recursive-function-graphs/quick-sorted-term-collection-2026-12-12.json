@@ -1,0 +1,737 @@
+{
+  "date": "2026-12-12 JST",
+  "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+  "stack_reuse_trial": {
+    "verification": {
+      "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+      "patch_sha256": "7ee7dcf4c235189695849c62d371e59002e137e3d37851159ffb55ad48978d80",
+      "baseline_engine_sha256": "4cad7d5430a9ff434656aa5012d870b4adb167e17a7d403df0f72bd2daaed1a6",
+      "trial_engine_sha256": "d51c7d4578a3ceaeb1395a736a8df7e674fdc5e82e5c531588b8dff3540d2c0c",
+      "builds": {
+        "o2": {
+          "command": [
+            "make",
+            "--no-print-directory",
+            "-Otarget",
+            "-j3",
+            "-f",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/trial/src/prototype/quick_sorted_admission/Makefile",
+            "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/o2",
+            "REPO=/home/repyt/workspace/a-program",
+            "check-compute",
+            "check-collection",
+            "check-checkpoint",
+            "check-verify",
+            "check-owner-contracts",
+            "check-compilation",
+            "check-cert"
+          ],
+          "exit_code": 0,
+          "seconds": 15.36,
+          "compiler_sha256": "d509e9b9cdc6b08032cbe6ebdd835fbe4961c18dbeabb1f4fd72a6cf2ffbf80c"
+        },
+        "san": {
+          "command": [
+            "make",
+            "--no-print-directory",
+            "-Otarget",
+            "-j3",
+            "-f",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/trial/src/prototype/quick_sorted_admission/Makefile",
+            "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/san",
+            "REPO=/home/repyt/workspace/a-program",
+            "CFLAGS=-std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie",
+            "check-compute",
+            "check-collection",
+            "check-checkpoint",
+            "check-verify",
+            "check-owner-contracts",
+            "check-compilation",
+            "check-cert"
+          ],
+          "exit_code": 0,
+          "seconds": 41.31,
+          "compiler_sha256": "947ffddda0bfaecc4c22970c141d5323e3d23ab39391a41c3cb51faae05e779a"
+        }
+      }
+    },
+    "comparison": {
+      "status": "passed",
+      "scope": "Matched QuickSorted source to 3.45M transitions, during quick_all synthesis",
+      "inputs": {
+        "baseline": "1609348af4e1410ca87503a91917366ca511ea522ee30370969c625f079b1b44",
+        "trial": "d509e9b9cdc6b08032cbe6ebdd835fbe4961c18dbeabb1f4fd72a6cf2ffbf80c"
+      },
+      "source_sha256": "b96fc38b160efea1a4c75724a755f37584b652502cf9d5dee382b6bdda064c25",
+      "provider_sha256": "0559ae2203cc6226932b42fbed7aae651d0c4591b4c49044a5a901d0589c8990",
+      "expected_checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+      "runs": {
+        "baseline": {
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/ir-compile",
+            "--fuel",
+            "3",
+            "3450000",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/matched-source/baseline.a"
+          ],
+          "pid": 104547,
+          "exit_code": 0,
+          "seconds": 143.91,
+          "cpu_seconds": 143.883511,
+          "max_rss_kib": 2865116,
+          "checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+          "same_bytes": true
+        },
+        "trial": {
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/o2/ir-compile",
+            "--fuel",
+            "3",
+            "3450000",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/matched-source/trial.a"
+          ],
+          "pid": 104548,
+          "exit_code": 0,
+          "seconds": 144.6,
+          "cpu_seconds": 144.57673,
+          "max_rss_kib": 2865380,
+          "checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+          "same_bytes": true
+        }
+      },
+      "cpu_speedup": 0.9952051827427554
+    },
+    "trial_patch_location": "build/prototype/structured-artifact-20261211/quick-sorted/compute-stack-ab/reuse-compute-stack.patch",
+    "disposition": "Defer after no measured improvement."
+  },
+  "term_index_observations": {
+    "rows": [
+      {
+        "observed_at": "2026-12-11T16:48:55.402995+00:00",
+        "pid": 87098,
+        "steps": 10863953,
+        "term_count": 16777216,
+        "slot_capacity": 33554432,
+        "epoch": 223,
+        "floor": 2000000,
+        "next_collection": 24285826
+      },
+      {
+        "observed_at": "2026-12-11T16:48:58.484380+00:00",
+        "pid": 87098,
+        "steps": 10887017,
+        "term_count": 24285972,
+        "slot_capacity": 67108864,
+        "epoch": 223,
+        "floor": 2000000,
+        "next_collection": 24285826
+      },
+      {
+        "observed_at": "2026-12-11T16:49:01.558430+00:00",
+        "pid": 87098,
+        "steps": 10899887,
+        "term_count": 16661359,
+        "slot_capacity": 33554432,
+        "epoch": 224,
+        "floor": 2000000,
+        "next_collection": 24365184
+      },
+      {
+        "observed_at": "2026-12-11T16:49:04.636888+00:00",
+        "pid": 87098,
+        "steps": 10917615,
+        "term_count": 23241487,
+        "slot_capacity": 67108864,
+        "epoch": 224,
+        "floor": 2000000,
+        "next_collection": 24365184
+      },
+      {
+        "observed_at": "2026-12-11T16:49:07.710556+00:00",
+        "pid": 87098,
+        "steps": 10927125,
+        "term_count": 13935191,
+        "slot_capacity": 33554432,
+        "epoch": 225,
+        "floor": 2000000,
+        "next_collection": 24439148
+      },
+      {
+        "observed_at": "2026-12-11T16:49:10.786362+00:00",
+        "pid": 87098,
+        "steps": 10947225,
+        "term_count": 20486845,
+        "slot_capacity": 67108864,
+        "epoch": 225,
+        "floor": 2000000,
+        "next_collection": 24439148
+      },
+      {
+        "observed_at": "2026-12-11T16:49:13.863109+00:00",
+        "pid": 87098,
+        "steps": 10959468,
+        "term_count": 12261618,
+        "slot_capacity": 33554432,
+        "epoch": 226,
+        "floor": 2000000,
+        "next_collection": 24520770
+      },
+      {
+        "observed_at": "2026-12-11T16:49:16.941896+00:00",
+        "pid": 87098,
+        "steps": 10981879,
+        "term_count": 19558276,
+        "slot_capacity": 67108864,
+        "epoch": 226,
+        "floor": 2000000,
+        "next_collection": 24520770
+      },
+      {
+        "observed_at": "2026-12-11T16:49:20.015368+00:00",
+        "pid": 87098,
+        "steps": 10997112,
+        "term_count": 24520773,
+        "slot_capacity": 67108864,
+        "epoch": 226,
+        "floor": 2000000,
+        "next_collection": 24520770
+      }
+    ],
+    "scope": "Read-only samples of the unchanged running source compiler; four observed collection epochs contain both capacities."
+  },
+  "term_index_trial": {
+    "path": "build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/reserve-term-index.patch",
+    "evaluation_scope": "Core and source regressions plus a matched source checkpoint, CPU time and peak RSS.",
+    "verification": {
+      "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+      "patch_sha256": "f7f4a68c6d0d9f7f11ab7b50515c9919d5fbb1e3d916ad9a1ea65c3773c88c47",
+      "baseline_core_sha256": "83b79d1917ee9fa9bcbe047ba7c4527fb8eede788049c1149f3175f2e859691c",
+      "trial_core_sha256": "3b5dd4afe14173c53cc7c41fd608715bce8e83a23ca6966740b3c42b1fea9022",
+      "builds": {
+        "o2": {
+          "command": [
+            "make",
+            "--no-print-directory",
+            "-Otarget",
+            "-j3",
+            "-f",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/trial/src/prototype/quick_sorted_admission/Makefile",
+            "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/o2",
+            "REPO=/home/repyt/workspace/a-program",
+            "check-core",
+            "check-collection",
+            "check-checkpoint",
+            "check-verify",
+            "check-module",
+            "check-memory",
+            "check-compilation",
+            "check-cert"
+          ],
+          "exit_code": 0,
+          "seconds": 15.78,
+          "compiler_sha256": "63b155789dd615d5cf91603229d19c618fc615e0e7193adbdee4e286d93ba484"
+        },
+        "san": {
+          "command": [
+            "make",
+            "--no-print-directory",
+            "-Otarget",
+            "-j3",
+            "-f",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/trial/src/prototype/quick_sorted_admission/Makefile",
+            "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/san",
+            "REPO=/home/repyt/workspace/a-program",
+            "CFLAGS=-std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie",
+            "check-core",
+            "check-collection",
+            "check-checkpoint",
+            "check-verify",
+            "check-module",
+            "check-memory",
+            "check-compilation",
+            "check-cert"
+          ],
+          "exit_code": 0,
+          "seconds": 40.4,
+          "compiler_sha256": "60465648a1a57243605f3f55de9085a8428183350331b35a8effb7bb19ad297d"
+        }
+      }
+    },
+    "matched_source": {
+      "status": "passed",
+      "scope": "Exact source into quick_all synthesis with matching 3.45M transition budgets",
+      "source_sha256": "b96fc38b160efea1a4c75724a755f37584b652502cf9d5dee382b6bdda064c25",
+      "provider_sha256": "0559ae2203cc6226932b42fbed7aae651d0c4591b4c49044a5a901d0589c8990",
+      "expected_checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+      "runs": {
+        "baseline": {
+          "pid": 110445,
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/ir-compile",
+            "--fuel",
+            "3",
+            "3450000",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/baseline-3450000.a"
+          ],
+          "compiler_sha256": "1609348af4e1410ca87503a91917366ca511ea522ee30370969c625f079b1b44",
+          "exit_code": 0,
+          "wall_seconds": 150.93,
+          "cpu_seconds": 150.79364800000002,
+          "max_rss_kib": 2866544,
+          "checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+          "same_bytes": true
+        },
+        "trial": {
+          "pid": 110446,
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/o2/ir-compile",
+            "--fuel",
+            "3",
+            "3450000",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-ab/trial-3450000.a"
+          ],
+          "compiler_sha256": "63b155789dd615d5cf91603229d19c618fc615e0e7193adbdee4e286d93ba484",
+          "exit_code": 0,
+          "wall_seconds": 142.47,
+          "cpu_seconds": 142.32301999999999,
+          "max_rss_kib": 3389128,
+          "checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+          "same_bytes": true
+        }
+      },
+      "cpu_speedup": 1.0595169214368838,
+      "rss_ratio": 1.1823045451247216
+    },
+    "graph_samples": [
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:27.754165+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 2762358,
+        "term_count": 8004541,
+        "slot_capacity": 16777216,
+        "epoch": 13,
+        "next_collection": 8004408
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:27.828416+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 2784655,
+        "term_count": 6971192,
+        "slot_capacity": 16777216,
+        "epoch": 14,
+        "next_collection": 8053922
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:31.898612+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 2816220,
+        "term_count": 7176292,
+        "slot_capacity": 16777216,
+        "epoch": 15,
+        "next_collection": 8104120
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:31.978269+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 2838333,
+        "term_count": 7178805,
+        "slot_capacity": 16777216,
+        "epoch": 16,
+        "next_collection": 8163420
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:36.051783+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 2863919,
+        "term_count": 7472352,
+        "slot_capacity": 16777216,
+        "epoch": 17,
+        "next_collection": 8207376
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:36.126585+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 2889876,
+        "term_count": 8256051,
+        "slot_capacity": 16777216,
+        "epoch": 18,
+        "next_collection": 8255912
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:40.207004+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 2908489,
+        "term_count": 7398672,
+        "slot_capacity": 16777216,
+        "epoch": 19,
+        "next_collection": 8301728
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:40.283927+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 2934957,
+        "term_count": 8349202,
+        "slot_capacity": 16777216,
+        "epoch": 20,
+        "next_collection": 8349066
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:44.358129+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 2951515,
+        "term_count": 7590821,
+        "slot_capacity": 16777216,
+        "epoch": 21,
+        "next_collection": 8391846
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:44.432833+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 2971939,
+        "term_count": 7676862,
+        "slot_capacity": 33554432,
+        "epoch": 22,
+        "next_collection": 8434540
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:48.523123+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 2980016,
+        "term_count": 5214109,
+        "slot_capacity": 16777216,
+        "epoch": 23,
+        "next_collection": 8474498
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:48.598506+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 3007047,
+        "term_count": 6515702,
+        "slot_capacity": 33554432,
+        "epoch": 24,
+        "next_collection": 8515992
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:52.681431+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 3016862,
+        "term_count": 8516195,
+        "slot_capacity": 33554432,
+        "epoch": 24,
+        "next_collection": 8515992
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:52.753215+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 3042454,
+        "term_count": 5738921,
+        "slot_capacity": 33554432,
+        "epoch": 26,
+        "next_collection": 8602568
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:52:56.832905+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 3054685,
+        "term_count": 8388608,
+        "slot_capacity": 16777216,
+        "epoch": 26,
+        "next_collection": 8602568
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:52:56.900973+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 3075512,
+        "term_count": 4579551,
+        "slot_capacity": 33554432,
+        "epoch": 28,
+        "next_collection": 8684814
+      },
+      {
+        "run": "baseline",
+        "observed_at": "2026-12-11T16:53:00.979062+00:00",
+        "pid": 110445,
+        "debugger_status": 0,
+        "steps": 3083647,
+        "term_count": 6519320,
+        "slot_capacity": 16777216,
+        "epoch": 28,
+        "next_collection": 8684814
+      },
+      {
+        "run": "trial",
+        "observed_at": "2026-12-11T16:53:01.053644+00:00",
+        "pid": 110446,
+        "debugger_status": 0,
+        "steps": 3113703,
+        "term_count": 8724802,
+        "slot_capacity": 33554432,
+        "epoch": 29,
+        "next_collection": 8724570
+      }
+    ],
+    "disposition": "Exact checkpoint and lower CPU time. Peak RSS increased, prompting a same-capacity array reuse trial."
+  },
+  "term_index_reuse_trial": {
+    "path": "src/prototype/quick_sorted_admission/reuse-term-index.patch",
+    "evaluation_scope": "Reuse the existing table when the reserved capacity matches, with the same matched source test.",
+    "verification": {
+      "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+      "patch_sha256": "04c5568ef4963cc4718691c7c7fbcb255c60fc726cdea1b28e1a5a2ff993041e",
+      "baseline_core_sha256": "83b79d1917ee9fa9bcbe047ba7c4527fb8eede788049c1149f3175f2e859691c",
+      "trial_core_sha256": "cd11c2a7d807b4b3986cd9cf1b9087afc39d0ad4d64545e6b1ef90b3ba36eb5f",
+      "builds": {
+        "o2": {
+          "command": [
+            "make",
+            "--no-print-directory",
+            "-Otarget",
+            "-j3",
+            "-f",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/trial/src/prototype/quick_sorted_admission/Makefile",
+            "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2",
+            "REPO=/home/repyt/workspace/a-program",
+            "check-core",
+            "check-collection",
+            "check-checkpoint",
+            "check-verify",
+            "check-module",
+            "check-memory",
+            "check-compilation",
+            "check-cert"
+          ],
+          "exit_code": 0,
+          "seconds": 18.07,
+          "compiler_sha256": "0f0ccc11b169a79f9e3b11a9a4d791dc4c70ed2d3dcd79981c4bbba1d87ceb70"
+        },
+        "san": {
+          "command": [
+            "make",
+            "--no-print-directory",
+            "-Otarget",
+            "-j3",
+            "-f",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/trial/src/prototype/quick_sorted_admission/Makefile",
+            "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/san",
+            "REPO=/home/repyt/workspace/a-program",
+            "CFLAGS=-std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie",
+            "check-core",
+            "check-collection",
+            "check-checkpoint",
+            "check-verify",
+            "check-module",
+            "check-memory",
+            "check-compilation",
+            "check-cert"
+          ],
+          "exit_code": 0,
+          "seconds": 43.29,
+          "compiler_sha256": "7622d93228ba381d193b4dfc93925edfbe59124fe76fd8edef9e8133f1f4bb20"
+        }
+      }
+    },
+    "matched_source": {
+      "status": "passed",
+      "scope": "Exact source into quick_all synthesis with matching 3.45M transition budgets",
+      "source_sha256": "b96fc38b160efea1a4c75724a755f37584b652502cf9d5dee382b6bdda064c25",
+      "provider_sha256": "0559ae2203cc6226932b42fbed7aae651d0c4591b4c49044a5a901d0589c8990",
+      "expected_checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+      "runs": {
+        "baseline": {
+          "pid": 116743,
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/ir-compile",
+            "--fuel",
+            "3",
+            "3450000",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/baseline-3450000.a"
+          ],
+          "compiler_sha256": "1609348af4e1410ca87503a91917366ca511ea522ee30370969c625f079b1b44",
+          "exit_code": 0,
+          "wall_seconds": 167.55,
+          "cpu_seconds": 167.470957,
+          "max_rss_kib": 2864956,
+          "checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+          "same_bytes": true
+        },
+        "trial": {
+          "pid": 116744,
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/ir-compile",
+            "--fuel",
+            "3",
+            "3450000",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/trial-3450000.a"
+          ],
+          "compiler_sha256": "0f0ccc11b169a79f9e3b11a9a4d791dc4c70ed2d3dcd79981c4bbba1d87ceb70",
+          "exit_code": 0,
+          "wall_seconds": 141.5,
+          "cpu_seconds": 141.426047,
+          "max_rss_kib": 2897316,
+          "checkpoint_sha256": "4f299c394cab7de11702700223915a6c817618c8d53fdca6efc0cc220e098261",
+          "same_bytes": true
+        }
+      },
+      "cpu_speedup": 1.184159216441933,
+      "rss_ratio": 1.0112951123856702
+    },
+    "large_checkpoint_zero_fuel": {
+      "command": [
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/ir-compile-checkpoints",
+        "--save-every",
+        "8000000",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/zero-fuel-intermediate.a",
+        "--fuel",
+        "0",
+        "0",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-8000000.a",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/zero-fuel-8000000.a"
+      ],
+      "exit_code": 0,
+      "stdout": "compilation IR: 1 statements saved\nvalidating: validation=0 work=0; artifact saved\n",
+      "stderr": "",
+      "elapsed_seconds": 9.01,
+      "input_sha256": "47c4e87134a835652a739a91131e213a21e8252383f4f6bb4bf6f1a53d2de490",
+      "final_sha256": "47c4e87134a835652a739a91131e213a21e8252383f4f6bb4bf6f1a53d2de490",
+      "compiler_sha256": "3ca796434e77fb553104072949de5e5d85079760f98cb88353610b3e8ebddd78"
+    },
+    "periodic_checkpoint_checks": {
+      "o2": {
+        "log": "build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/checkpoint-compiler.log",
+        "compiler_sha256": "3ca796434e77fb553104072949de5e5d85079760f98cb88353610b3e8ebddd78"
+      },
+      "san": {
+        "log": "build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/san/checkpoint-compiler.log",
+        "compiler_sha256": "5f1300c872de2984ebb3cc75f37305ece1f85b6e96e766592c715f10812d164b"
+      }
+    },
+    "disposition": "Selected for the next prototype proof run. The existing compilation process continues.",
+    "continuation_report": "build/prototype/structured-artifact-20261211/quick-sorted/periodic-reused-index-source/result.json"
+  },
+  "checkpoint_reachability": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "source_sha256": "6f20b7453c7568fcf51f96cb5bcbba2c77124bbcd3e01ac1de06f90a4410d3eb",
+    "scope": "Inert reachability census; no checkpoint replay or proof admission.",
+    "runs": {
+      "o2": {
+        "inspected": {
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-roots/o2/checkpoint-roots",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-8000000.a"
+          ],
+          "exit_code": 0,
+          "seconds": 5.16,
+          "stdout": "{\"prefix\":8000000,\"terms_with_checkpoint\":9132152,\"terms_with_inputs_only\":4602902,\"checkpoint_only_terms\":4529250}\n",
+          "stderr": ""
+        },
+        "counts": {
+          "prefix": 8000000,
+          "terms_with_checkpoint": 9132152,
+          "terms_with_inputs_only": 4602902,
+          "checkpoint_only_terms": 4529250
+        },
+        "non_checkpoint_rejection": {
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-roots/o2/checkpoint-roots",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.a"
+          ],
+          "exit_code": 1,
+          "seconds": 0.0,
+          "stdout": "",
+          "stderr": "expected a source compilation checkpoint\n"
+        },
+        "input_sha256": "47c4e87134a835652a739a91131e213a21e8252383f4f6bb4bf6f1a53d2de490",
+        "binary_sha256": "00c97ea9ac784d018663ff827816dbb2a338a2488844b74550dbfc911777a4fe"
+      },
+      "san": {
+        "inspected": {
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-roots/san/checkpoint-roots",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/pending.a"
+          ],
+          "exit_code": 0,
+          "seconds": 0.01,
+          "stdout": "{\"prefix\":1,\"terms_with_checkpoint\":1235,\"terms_with_inputs_only\":1225,\"checkpoint_only_terms\":10}\n",
+          "stderr": ""
+        },
+        "counts": {
+          "prefix": 1,
+          "terms_with_checkpoint": 1235,
+          "terms_with_inputs_only": 1225,
+          "checkpoint_only_terms": 10
+        },
+        "non_checkpoint_rejection": {
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-roots/san/checkpoint-roots",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.a"
+          ],
+          "exit_code": 1,
+          "seconds": 0.01,
+          "stdout": "",
+          "stderr": "expected a source compilation checkpoint\n"
+        },
+        "input_sha256": "a90c51ec5120e8ac9cb6fc7b5fb33427fc416d48dabbb4a4a0d8c96f5710117b",
+        "binary_sha256": "c7af1f6234b5391cbce5b7843d29a1ddb7c6e49c1ae71001ef77291b694c5172"
+      }
+    }
+  },
+  "live_progress_before_next_publication": {
+    "observed_at": "2026-12-11T17:02:58.394214+00:00",
+    "pid": 87098,
+    "steps": 22111121,
+    "term_count": 18057998,
+    "slot_capacity": 67108864,
+    "epoch": 316,
+    "next_collection": 31219996
+  }
+}

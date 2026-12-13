@@ -7169,6 +7169,32 @@ static void context_alpha_test(struct pg_graph *graph)
 	adapted = pg_prove_context_alpha(&typing, source_family, target_family);
 	assert(adapted && pg_evidence_context(adapted) == target_family);
 	reconstruct_derivation(&typing, adapted);
+	/* Renaming is an explicit, checked action, not the default alpha adapter. */
+	const struct pg_object *a = pg_binder(graph), *b = pg_binder(graph);
+	const struct pg_evidence *dependent = pg_prove_context_extension(&typing, inner, f,
+		pg_prove_variable(&typing, inner, x));
+	const struct pg_context *renamed_type = pg_context_bind(&typing, NULL, a,
+		pg_evidence_subject(u)->core, PG_JUDGEMENT_VALUE);
+	const struct pg_context *renamed = pg_context_bind(&typing, renamed_type, b,
+		pg_reference(graph, a), PG_JUDGEMENT_VALUE);
+	assert(!pg_prove_context_alpha(&typing, dependent, renamed));
+	adapted = pg_prove_context_rename(&typing, dependent, renamed);
+	assert(adapted && pg_evidence_context(adapted) == renamed);
+	reconstruct_derivation(&typing, adapted);
+	assert(pg_prove_telescope_correspondence(&typing, dependent, adapted));
+	assert(!pg_prove_context_rename(&foreign, dependent, renamed));
+	assert(!pg_prove_context_rename(&typing, dependent,
+		pg_context_bind(&typing, renamed_type, b, pg_reference(graph, x), PG_JUDGEMENT_VALUE)));
+	assert(!pg_prove_context_rename(&typing, dependent,
+		pg_context_bind(&typing, renamed_type, b, pg_evidence_subject(u)->core, PG_JUDGEMENT_VALUE)));
+	const struct pg_context *renamed_family = pg_context_intern(&typing, &(struct pg_context){
+		.binder = pg_binder(graph), .judgement = PG_JUDGEMENT_TYPE_FAMILY, .indices = renamed,
+		.declared_type = pg_context_signature(graph, NULL, renamed, pg_evidence_subject(u)->core)});
+	const struct pg_evidence *dependent_family = pg_prove_family_context_extension(&typing, empty, family,
+		dependent, pg_prove_projection(&typing, dependent, u));
+	adapted = pg_prove_context_rename(&typing, dependent_family, renamed_family);
+	assert(adapted && pg_evidence_context(adapted) == renamed_family);
+	reconstruct_derivation(&typing, adapted);
 	pg_typing_destroy(&foreign);
 	pg_typing_destroy(&typing);
 	puts("context alpha: raw annotations require fresh field evidence; nominal/free bindings remain fixed");

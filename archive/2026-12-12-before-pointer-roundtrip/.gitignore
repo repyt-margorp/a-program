@@ -1,0 +1,8 @@
+a.out
+read_file.out
+/build/
+/archive/legacy/build/
+*.o
+*.swp
+__pycache__/
+.claude/

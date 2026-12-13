@@ -1,0 +1,24 @@
+/* Recursive context refinement through ordinary native induction. */
+List:=\A:@=>@{nil:*;
+cons:A->*->*;};
+append:=\A:@=>\xs:List A=>xs @(self=>List A->List A) @nil=>(\ys:List A=>ys) @cons h t=>(\ys:List A=>(List A).cons h (*t ys));
+All:=\A:@=>\R:A->A->@=>\lo:A=>@\xs:List A=>{nil:* ((List A).nil);
+cons:(h:A)->(t:List A)->R lo h->* t->* ((List A).cons h t);};
+head:=\A:@=>\R:A->A->@=>\lo:A=>\h:A=>\t:List A=>\p:All A R lo ((List A).cons h t)=>p @cons a b ph pt=>ph;
+tail:=\A:@=>\R:A->A->@=>\lo:A=>\h:A=>\t:List A=>\p:All A R lo ((List A).cons h t)=>p @cons a b ph pt=>pt;
+Bool:=@{false:*;
+true:*;};
+Decision:=\A:@=>\R:A->A->@=>\x:A=>\y:A=>@\answer:Bool=>{yes:R x y->* Bool.true;
+no:R y x->* Bool.false;};
+head_full:=\A:@=>\le:A->A->Bool=>\R:A->A->@=>\lo:A=>\h:A=>\t:List A=>\p:All A R lo ((List A).cons h t)=>head A R lo h t p;
+tail_full:=\A:@=>\le:A->A->Bool=>\R:A->A->@=>\lo:A=>\h:A=>\t:List A=>\p:All A R lo ((List A).cons h t)=>tail A R lo h t p;
+f:=\A:@=>\le:A->A->Bool=>\R:A->A->@=>\xs:List A=>\ys:List A=>\zs:List A=>\g:@append A xs ys zs=>g @case0 right=>(\lo:A=>\pl:All A R lo ((List A).nil)=>\pr:All A R lo right=>pr) @case1 h t right output rest=>(\lo:A=>\pl:All A R lo ((List A).cons h t)=>\pr:All A R lo right=>(All A R lo).cons h output (head_full A le R lo h t pl) (*rest lo (tail_full A le R lo h t pl) pr));
+f::(A:@)->(le:A->A->Bool)->(R:A->A->@)->(xs:List A)->(ys:List A)->(zs:List A)->@append A xs ys zs->(lo:A)->All A R lo xs->All A R lo ys->All A R lo zs;
+Token:=@{token:*;};
+relation:=\x:Bool=>\y:Bool=>Token;
+comparison:=\x:Bool=>\y:Bool=>Bool.true;
+G:=@append;
+trace:=G.case1 Bool Bool.false (List Bool).nil (List Bool).nil (List Bool).nil (G.case0 Bool (List Bool).nil);
+left:=(All Bool relation Bool.false).cons Bool.false (List Bool).nil Token.token (All Bool relation Bool.false).nil;
+result:=f Bool comparison relation ((List Bool).cons Bool.false (List Bool).nil) (List Bool).nil ((List Bool).cons Bool.false (List Bool).nil) trace Bool.false left (All Bool relation Bool.false).nil;
+expected:=left;

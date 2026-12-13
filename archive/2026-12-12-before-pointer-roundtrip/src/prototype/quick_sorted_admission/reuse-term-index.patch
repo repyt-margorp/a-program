@@ -1,0 +1,49 @@
+--- a/src/compiler/core.c
++++ b/src/compiler/core.c
+@@ -162,14 +162,29 @@
+ 	for (struct ir_root_scope *scope = graph->roots; scope; scope = scope->next)
+ 		if (!scope->visit(scope->state, mark_term, &work)) goto done;
+ 	for (size_t i = 0; i < count; ++i) if (!mark_term(&work, roots[i])) goto done;
++	size_t next_collection = work.live > SIZE_MAX/2 ? SIZE_MAX : work.live*2;
++	size_t reserve = work.live;
++	/* Keep proven room for the next interval. A smaller surviving graph can
++	 * still shrink its index, and collection never reserves a larger table
++	 * than this graph has already used. */
++	size_t previous_limit = graph->terms.capacity / 2;
++	if (graph->collection_floor && previous_limit > reserve)
++		reserve = next_collection < previous_limit ? next_collection : previous_limit;
+ 	replacement.capacity = 64;
+-	while (replacement.capacity/2 < work.live) {
++	while (replacement.capacity/2 < reserve) {
+ 		if (replacement.capacity > SIZE_MAX/2) { ir_memory_fail(); goto done; }
+ 		replacement.capacity *= 2;
+ 	}
+-	replacement.entries = ir_calloc(replacement.capacity, sizeof(*replacement.entries));
+-	if (!replacement.entries) goto done;
+-	/* All fallible allocation precedes reclamation. */
++	int reuse = replacement.capacity == graph->terms.capacity;
++	if (reuse) {
++		replacement = graph->terms;
++		ir_table_clear(&replacement);
++	} else {
++		replacement.entries = ir_calloc(replacement.capacity, sizeof(*replacement.entries));
++		if (!replacement.entries) goto done;
++	}
++	/* The surviving terms are now marked. Rebuild the index from this
++	 * set without further allocations before returning it to the graph. */
+ 	graph->available = NULL;
+ 	struct term_block **cursor = &graph->term_blocks;
+ 	while (*cursor) {
+@@ -192,9 +207,10 @@
+ 		}
+ 		cursor = &block->next;
+ 	}
+-	free(graph->terms.entries); graph->terms = replacement;
++	if (!reuse) free(graph->terms.entries);
++	graph->terms = replacement;
+ 	replacement = (struct ir_table){0}; ++graph->epoch;
+-	graph->next_collection = work.live > SIZE_MAX/2 ? SIZE_MAX : work.live*2;
++	graph->next_collection = next_collection;
+ 	if (graph->next_collection < graph->collection_floor) graph->next_collection = graph->collection_floor;
+ 	result = 1;
+ done:

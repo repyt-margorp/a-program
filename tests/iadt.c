@@ -3945,6 +3945,46 @@ static void schemas(struct pg_graph *graph)
 	const struct pg_object *indexed_ctor = pg_data_constructor(pg_data_schema_layout(indexed), 0);
 	assert(pg_data_schema_result(indexed, indexed_ctor) == index_map);
 	assert(pg_data_schema_fields(indexed, indexed_ctor) == fields);
+	/* Independently allocated binders transport back to a selected declaration;
+	 * its identity and every dependent result image remain fixed. */
+	const struct pg_object *ra = pg_binder(graph), *rx = pg_binder(graph), *rp = pg_binder(graph);
+	const struct pg_object *ri = pg_binder(graph), *rq = pg_binder(graph);
+	const struct pg_context *rparameters = pg_context_bind(&typing, NULL, ra,
+		pg_evidence_subject(u)->core, PG_JUDGEMENT_VALUE);
+	const struct pg_context *rfirst = pg_context_bind(&typing, rparameters, rx,
+		pg_reference(graph, ra), PG_JUDGEMENT_VALUE);
+	const struct pg_context *rifirst = pg_context_bind(&typing, rparameters, ri,
+		pg_reference(graph, ra), PG_JUDGEMENT_VALUE);
+	const struct pg_context *rfields = pg_context_bind(&typing, rfirst, rp,
+		pg_identity_instance(graph, pg_identity_action(graph, pg_reference(graph, ra)), pg_reference(graph, rx), pg_reference(graph, rx)),
+		PG_JUDGEMENT_VALUE);
+	const struct pg_context *rindices = pg_context_bind(&typing, rifirst, rq,
+		pg_identity_instance(graph, pg_identity_action(graph, pg_reference(graph, ra)), pg_reference(graph, ri), pg_reference(graph, ri)),
+		PG_JUDGEMENT_VALUE);
+	const struct pg_evidence *rparameters_proof = pg_prove_context_rename(&typing, parameters, rparameters);
+	const struct pg_evidence *rindices_proof = pg_prove_context_rename(&typing, indices, rindices);
+	const struct pg_evidence *rfields_proof = pg_prove_context_rename(&typing, fields, rfields);
+	assert(rparameters_proof && rindices_proof && rfields_proof);
+	const struct pg_evidence *rresult = pg_prove_substitution_compose(&typing,
+		pg_prove_telescope_correspondence(&typing, rindices_proof, indices),
+		pg_prove_substitution_compose(&typing, index_map,
+			pg_prove_telescope_correspondence(&typing, fields, rfields_proof)));
+	assert(rresult);
+	const struct pg_data_signature *rsignature = pg_data_signature(&typing, rparameters_proof, rindices_proof);
+	const struct pg_data_declaration *retained = pg_data_schema_declaration(indexed);
+	assert(!pg_data_schema_check(&typing, retained, rsignature, 1, (struct pg_evidence_inputs){.owner = &rresult}));
+	const struct pg_data_schema *relocated = pg_data_schema_relocate(&typing, retained, rsignature, 1, &rresult);
+	assert(relocated && pg_data_schema_declaration(relocated) == retained);
+	assert(pg_evidence_context(pg_data_schema_parameters(relocated)) == pg_evidence_context(parameters));
+	assert(pg_evidence_context(pg_data_schema_indices(relocated)) == pg_evidence_context(indices));
+	const struct pg_evidence *relocated_result = pg_data_schema_result(relocated, indexed_ctor);
+	common_rule(&typing, relocated_result);
+	for (size_t j = 0; j < 3; ++j)
+		assert(pg_evidence_subject(pg_substitution_image_at(&typing, relocated_result, j))->core ==
+			pg_evidence_subject(index_images[j])->core);
+	assert(!pg_data_schema_relocate(&foreign, retained, rsignature, 1, &rresult));
+	assert(!pg_data_schema_relocate(&typing, retained, rsignature, 0, NULL));
+	assert(!pg_data_schema_relocate(&typing, wrong, signature, 3, results));
 	assert(pg_data_instance(&typing, indexed, indexed_ctor, params, 2, values) == instance);
 	const struct pg_evidence *index_result = pg_data_result(&typing, indexed, indexed_ctor, instance);
 	assert(index_result && pg_evidence_premise(index_result, 0) == indices);

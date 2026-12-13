@@ -1,0 +1,211 @@
+{
+  "date": "2026-12-12 JST",
+  "build": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "builds": {
+      "o2": {
+        "exit_code": 0,
+        "seconds": 1.68,
+        "command": [
+          "make",
+          "--no-print-directory",
+          "-Otarget",
+          "-j3",
+          "-f",
+          "src/prototype/quick_sorted_admission/Makefile",
+          "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/o2",
+          "check-checkpoint-compiler",
+          "check-checkpoint",
+          "check-compilation"
+        ],
+        "binary_sha256": {
+          "ir-compile": "1609348af4e1410ca87503a91917366ca511ea522ee30370969c625f079b1b44",
+          "ir-compile-checkpoints": "d5dd4437af022ee74cfad56e4eeb1b06b9947533426c5ede5123de43444a035f",
+          "ir-cert": "ac785d4c85a63d07c1c90bed0676512ebd735d4af05edec748056d972b9ce91a"
+        }
+      },
+      "san": {
+        "exit_code": 0,
+        "seconds": 12.41,
+        "command": [
+          "make",
+          "--no-print-directory",
+          "-Otarget",
+          "-j3",
+          "-f",
+          "src/prototype/quick_sorted_admission/Makefile",
+          "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/san",
+          "CFLAGS=-std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie",
+          "check-checkpoint-compiler",
+          "check-checkpoint",
+          "check-compilation"
+        ],
+        "binary_sha256": {
+          "ir-compile": "b84c3c5ad7d8af98bbb1f8511bcbe7a3e04d0c3cd745e348164612dad23d43f1",
+          "ir-compile-checkpoints": "9285bc326753810df186c691d590c471d879e0eb4a8bf0e9ddb259bf9c270b79",
+          "ir-cert": "06df05388c08b0bcb5711c6ed30b7833e321c82468327d29d8ccfce55383224d"
+        }
+      }
+    },
+    "compiled_with_unmodified_baseline": true,
+    "sources": {
+      "src/prototype/quick_sorted_admission/Makefile": "845ef7fd2bb87a57c763d08c360f0938b6ed1a9a8fca893c87d8a77f7cd2650d",
+      "src/prototype/descriptor_subject/import_references/source_main.c": "94060bbcc8fa66f2418081e3b620618d84c442730efce9d7caca1292726a345b",
+      "src/prototype/quick_sorted_admission/save-checkpoints.patch": "9125b25c012285a92d64338375045f46078403a7ee735bdf9c339623db86d9a8",
+      "src/prototype/quick_sorted_admission/checkpoint_compiler_test.py": "e519be5f9cb502875f9de51168688f3533d64318f519763fb7aacc619e0c1daf"
+    }
+  },
+  "qualification": [
+    "Exact checkpoint bytes compared with ordinary source compilation",
+    "Reopened checkpoint and reproduced the compiled artifact byte for byte",
+    "Validation counters include one initial replay and one observation per boundary",
+    "Validation exhaustion publishes the latest checkpoint",
+    "Publication failure preserves the previous result"
+  ],
+  "theorem_checkpoint_zero_fuel": {
+    "command": [
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/o2/ir-compile-checkpoints",
+      "--save-every",
+      "8000000",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/zero-fuel-intermediate.a",
+      "--fuel",
+      "0",
+      "0",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-8000000.a",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/zero-fuel-8000000.a"
+    ],
+    "exit_code": 0,
+    "seconds": 8.78,
+    "stdout": "compilation IR: 1 statements saved\nvalidating: validation=0 work=0; artifact saved\n",
+    "stderr": "",
+    "published_intermediate": false,
+    "input_sha256": "47c4e87134a835652a739a91131e213a21e8252383f4f6bb4bf6f1a53d2de490",
+    "output_sha256": "47c4e87134a835652a739a91131e213a21e8252383f4f6bb4bf6f1a53d2de490"
+  },
+  "existing_replay_observation": {
+    "pid": 87098,
+    "observed_at": "2026-12-11T16:40:15.314807+00:00",
+    "steps": 7397744,
+    "replay_prefix": 8000000
+  },
+  "conditional_theorem_continuation": "build/prototype/structured-artifact-20261211/quick-sorted/periodic-source/result.json",
+  "actual_process_interruption": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "test_sha256": "cc5b2eb0c4ab36ab503386d4c23393f3aba5630a1e707885961d59dbc480ee81",
+    "runs": {
+      "o2": {
+        "command": [
+          "python3",
+          "/home/repyt/workspace/a-program/src/prototype/quick_sorted_admission/checkpoint_compiler_test.py",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/o2/ir-compile",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/o2/ir-compile-checkpoints",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/o2/ir-cert"
+        ],
+        "seconds": 0.18,
+        "cases": [
+          {
+            "returncode": 0,
+            "stdout": "periodic checkpoints: exact artifacts, one replay, process interruption and failed publication rollback passed\n",
+            "stderr": ""
+          },
+          {
+            "returncode": 0,
+            "stdout": "periodic checkpoints: exact artifacts, one replay, process interruption and failed publication rollback passed\n",
+            "stderr": ""
+          },
+          {
+            "returncode": 0,
+            "stdout": "periodic checkpoints: exact artifacts, one replay, process interruption and failed publication rollback passed\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "san": {
+        "command": [
+          "python3",
+          "/home/repyt/workspace/a-program/src/prototype/quick_sorted_admission/checkpoint_compiler_test.py",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/san/ir-compile",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/san/ir-compile-checkpoints",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/checkpoint-compiler/san/ir-cert"
+        ],
+        "seconds": 0.75,
+        "cases": [
+          {
+            "returncode": 0,
+            "stdout": "periodic checkpoints: exact artifacts, one replay, process interruption and failed publication rollback passed\n",
+            "stderr": ""
+          },
+          {
+            "returncode": 0,
+            "stdout": "periodic checkpoints: exact artifacts, one replay, process interruption and failed publication rollback passed\n",
+            "stderr": ""
+          },
+          {
+            "returncode": 0,
+            "stdout": "periodic checkpoints: exact artifacts, one replay, process interruption and failed publication rollback passed\n",
+            "stderr": ""
+          }
+        ]
+      }
+    }
+  },
+  "theorem_boundary_preflight": {
+    "source_projection": {
+      "calls": [
+        {
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-tool",
+            "--source",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-theorem-preflight/canonical.p"
+          ],
+          "exit_code": 0,
+          "stdout": "unverified IR: 7 statements saved\n",
+          "stderr": ""
+        },
+        {
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-tool",
+            "--source",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-theorem-preflight/canonical.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-theorem-preflight/canonical-again.p"
+          ],
+          "exit_code": 0,
+          "stdout": "unverified IR: 7 statements saved\n",
+          "stderr": ""
+        }
+      ],
+      "canonical_sha256": "7ad0fc275a0713b18eb091baa5a8f673795daf9e6aa3668f67da3694146a2e4c"
+    },
+    "pending_rejection": {
+      "command": [
+        "/home/repyt/workspace/a-program/build/compiler/ir-cert",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-8000000.a",
+        "quick_sorted"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "missing certificate root: quick_sorted\n"
+    },
+    "inputs": {
+      "/home/repyt/workspace/a-program/build/compiler/ir-cert": "ac3172769332c43c400f8165fa63323561fd98e8d3ec30b923ad0790a5778392",
+      "/home/repyt/workspace/a-program/build/compiler/ir-tool": "c79228dfe4a24175a5079b6a456e4abc99a7bf1ebe56ccc4695a66cd395cadef",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p": "b96fc38b160efea1a4c75724a755f37584b652502cf9d5dee382b6bdda064c25",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a": "0559ae2203cc6226932b42fbed7aae651d0c4591b4c49044a5a901d0589c8990",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-8000000.a": "47c4e87134a835652a739a91131e213a21e8252383f4f6bb4bf6f1a53d2de490"
+    }
+  },
+  "existing_first_new_work_observation": {
+    "observed_at": "2026-12-11T16:42:40.972712+00:00",
+    "pid": 87098,
+    "steps": 8260077,
+    "replay_prefix": 8000000,
+    "new_steps": 260077,
+    "scope": "Live sample from the pinned compiler after successful prefix replay. The new work remains in process until the next published result."
+  },
+  "conditional_theorem_continuation_successor": "build/prototype/structured-artifact-20261211/quick-sorted/periodic-reused-index-source/result.json"
+}

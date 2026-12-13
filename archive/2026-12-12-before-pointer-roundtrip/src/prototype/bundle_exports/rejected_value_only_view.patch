@@ -1,0 +1,142 @@
+--- /dev/null
++++ b/src/prototype/bundle_exports/main.c
+@@ -0,0 +1,54 @@
++#include "runtime.h"
++#include "artifact.h"
++
++#include <stdlib.h>
++#include <string.h>
++
++/* Descriptive staging view only. All selected values and dependencies stay
++ * in one loaded object world; native consumers must check every obligation. */
++int main(int argc, char **argv)
++{
++	if (argc < 4) {
++		fprintf(stderr, "usage: %s input.a output.a export-name...\n", argv[0]); return 1;
++	}
++	struct ir_runtime runtime = {0};
++	if (!ir_runtime_init(&runtime)) return 1;
++	struct ir_artifact input; ir_artifact_init(&input, &runtime.pi);
++	struct ir_module output; ir_module_init(&output, &runtime.pi); output.artifact = 1;
++	struct ir_diagnostic diagnostic = {0}; int result = 1;
++	if (!ir_artifact_load(&input, argv[1], 0, NULL, &diagnostic)) goto done;
++	output.dependencies = malloc(sizeof(*output.dependencies));
++	if (!output.dependencies) goto done;
++	output.dependencies[0] = ir_artifact_root(&input);
++	output.dependency_count = output.dependency_capacity = 1;
++	for (int i = 3; i < argc; ++i) {
++		const struct ir_term *selected = NULL;
++		for (size_t j = 0; j < input.count; ++j) {
++			const struct ir_term *value = ir_module_export(&input.modules[j], argv[i], strlen(argv[i]));
++			if (value) {
++				if (selected && selected != value) { diagnostic.message = "ambiguous export"; goto done; }
++				selected = value;
++			}
++			/* Compilation flattens retained native facts. Authored import names
++			 * and their exact completed descriptors survive in the source view. */
++			const struct ir_source_view *source = &input.modules[j].source;
++			for (size_t k = 0; k < source->item_count; ++k) {
++				const struct ir_source_item *item = &source->items[k];
++				if (item->kind != IR_SOURCE_IMPORT || !item->result) continue;
++				const struct ir_source_token *name = &source->tokens[item->name];
++				if (name->length != strlen(argv[i]) || memcmp(name->text, argv[i], name->length)) continue;
++				if (selected && selected != item->result) { diagnostic.message = "ambiguous export"; goto done; }
++				selected = item->result;
++			}
++		}
++		if (!selected) { diagnostic.message = "missing export"; goto done; }
++		if (!ir_module_emit(&output, NULL, IR_DEFINITION, argv[i], selected, NULL)) goto done;
++	}
++	if (!ir_artifact_save(argv[2], &output, &diagnostic)) goto done;
++	printf("descriptive export view: %d existing names; native admission required\n", argc - 3);
++	result = 0;
++done:
++	if (result) fprintf(stderr, "%s\n", diagnostic.message ? diagnostic.message : "export view failed");
++	ir_module_destroy(&output); ir_artifact_destroy(&input); ir_runtime_destroy(&runtime);
++	return result;
++}
+--- /dev/null
++++ b/src/prototype/bundle_exports/Makefile
+@@ -0,0 +1,11 @@
++BUNDLE_EXPORTS_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
++BUILD ?= $(abspath $(BUNDLE_EXPORTS_DIR)../../../build/prototype/bundle-exports)
++include $(BUNDLE_EXPORTS_DIR)../../ir_rewrite/Makefile
++.DEFAULT_GOAL := bundle-exports
++
++.PHONY: bundle-exports
++bundle-exports: $(BUILD)/bundle-exports
++
++$(BUILD)/bundle-exports: $(MODULE_SOURCES) $(VERIFY_SOURCES) $(ROOT)cbpv.c $(BUNDLE_EXPORTS_DIR)main.c $(wildcard $(ROOT)*.h)
++	mkdir -p $(BUILD)
++	$(CC) $(CFLAGS) -I$(ROOT) $(MODULE_SOURCES) $(VERIFY_SOURCES) $(ROOT)cbpv.c $(BUNDLE_EXPORTS_DIR)main.c -o $@
+--- /dev/null
++++ b/src/prototype/bundle_exports/tests.py
+@@ -0,0 +1,68 @@
++#!/usr/bin/env python3
++"""Check same-world staged imports, ambiguous names and retained obligations."""
++
++import argparse
++import hashlib
++import json
++import pathlib
++import subprocess
++
++parser = argparse.ArgumentParser(description=__doc__)
++for name in ["view", "compiler", "checker", "reader", "work"]:
++	parser.add_argument(name, type=lambda p: pathlib.Path(p).resolve())
++args = parser.parse_args()
++args.work.mkdir(parents=True, exist_ok=False)
++records = []
++
++
++def run(command, valid=True):
++	r = subprocess.run(list(map(str, command)), capture_output=True, timeout=240)
++	records.append({"command": list(map(str, command)), "exit_code": r.returncode,
++		"stdout": r.stdout.decode(), "stderr": r.stderr.decode()})
++	assert not any(s in r.stderr for s in [b"ERROR: AddressSanitizer", b"ERROR: LeakSanitizer", b"runtime error:"]), r.stderr
++	assert r.returncode == (0 if valid else 1), records[-1]
++	return r
++
++
++source, provider, module, view, output = [args.work / x for x in
++	["input.p", "provider.a", "module.a", "view.a", "client.a"]]
++source.write_text("Nat:=@{zero:*;succ:*->*;};id:=\\x:Nat=>x;id::Nat->Nat;")
++run([args.compiler, source, provider])
++source.write_text("#import Nat;#import id;use:=id;")
++run([args.compiler, "--imports", provider, source, module])
++module_hash = hashlib.sha256(module.read_bytes()).hexdigest()
++run([args.view, module, view, "Nat", "use"])
++assert hashlib.sha256(module.read_bytes()).hexdigest() == module_hash
++run([args.checker, view, "use"])
++source.write_text("#import Nat;#import use;G:=@use;one:=Nat.succ Nat.zero;"
++	"main:=use one;eq:=#Act main;eq::main==one;")
++run([args.compiler, "--imports", view, source, output])
++source.unlink()
++run([args.checker, output, "eq"])
++
++# Two equal-shaped declarations remain distinct exports in one bundle.
++left, right, both = [args.work / x for x in ["left.a", "right.a", "both.a"]]
++for name, target in [("left", left), ("right", right)]:
++	source.write_text("Nat:=@{zero:*;succ:*->*;};" + name + ":=Nat.zero;")
++	run([args.compiler, source, target])
++source.write_text("#import left;#import right;first:=left;second:=right;")
++run([args.reader, "--imports", left, "--imports", right, source, both])
++previous = b"previous output\n"
++view.write_bytes(previous)
++r = run([args.view, both, view, "Nat"], False)
++assert b"ambiguous export" in r.stderr and view.read_bytes() == previous
++r = run([args.view, module, view, "missing"], False)
++assert b"missing export" in r.stderr and view.read_bytes() == previous
++
++# The view cannot discard a false sibling obligation in its retained bundle.
++dump, forged = args.work / "provider.txt", args.work / "forged.a"
++run([args.reader, "--dump", provider, dump])
++forged.write_text(dump.read_text() + "\n#require (#proof_claim_v1 #proof_context_empty_v1 "
++	"#value_judgement_v1 #context_empty_v1 #U0 #U0);\n")
++run([args.view, forged, view, "Nat", "id"])
++run([args.checker, view, "id"], False)
++report = {"passed": True, "records": records, "source_free_client": True,
++	"typed_graph_origin": True, "ambiguous_nominal_exports_rejected": True,
++	"previous_output_preserved": True, "false_dependency_rejected": True}
++(args.work / "result.json").write_text(json.dumps(report, indent=2) + "\n")
++print("bundle exports: staged native/graph client, nominal ambiguity and false dependency controls passed")

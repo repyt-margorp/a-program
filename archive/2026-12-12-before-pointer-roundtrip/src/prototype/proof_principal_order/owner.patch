@@ -1,0 +1,60 @@
+--- a/verify.c
++++ b/verify.c
+@@ -171,7 +171,12 @@
+ 		if (selected) { *match = term; result = 1; goto done; }
+ 		if (rule->premise_count > SIZE_MAX - count) { ir_memory_fail(); goto done; }
+ 		if (!ir_reserve((void **)&stack, &capacity, count + rule->premise_count, sizeof(*stack))) goto done;
+-		for (size_t i = rule->premise_count; i; --i) stack[count++] = arguments[i - 1];
++		/* require returns its second premise. Prefer that conclusion during
++		 * descriptive lookup; the guard remains searchable and independently
++		 * checked by the ordinary native verifier. */
++		if (rule->operation == verifier->proof_require && rule->premise_count == 2) {
++			stack[count++] = arguments[0]; stack[count++] = arguments[1];
++		} else for (size_t i = rule->premise_count; i; --i) stack[count++] = arguments[i - 1];
+ 	}
+ 	result = 0;
+ done:
+--- a/verify.h
++++ b/verify.h
+@@ -85,6 +85,8 @@
+ 	size_t count, const struct ir_term *const *arguments);
+ /* Find a proposed dependency through registered logical premise edges only.
+  * Each shared node is visited once; raw parameters and programs are excluded.
++ * A require visits its returned premise before its guard; both remain
++ * searchable. Lookup never validates or discards a guard.
+  * The selector returns 1 match, 0 continue, -1 resource fault. Arguments are
+  * borrowed for that call. Return 1 found, 0 absent, -1 fault. No checking or
+  * conclusion is performed: a consumer must freshly check the original producer
+--- a/compile.c
++++ b/compile.c
+@@ -209,7 +209,7 @@
+ int ir_compiler_profile(struct ir_compiler *c, struct ir_checkpoints *checkpoints)
+ {
+ 	if (checkpoints->active || checkpoints->verifier != c->source->inferred->verifier || checkpoints->verifier->active) return 0;
+-	checkpoints->policy = c->policy; checkpoints->version = 112; checkpoints->freshness = &c->freshness; return 1;
++	checkpoints->policy = c->policy; checkpoints->version = 113; checkpoints->freshness = &c->freshness; return 1;
+ }
+ 
+ const struct ir_term *ir_compile_request(struct ir_compiler *c, const struct ir_module *input, struct ir_diagnostic *diagnostic)
+--- a/tests/proof_find.c
++++ b/tests/proof_find.c
+@@ -60,6 +60,19 @@
+ 	struct query query = {.operation = r.pi_rules.universe};
+ 	assert(ir_proof_find(&r.verifier, root, select_operation, &query, &match) == 1);
+ 	assert(match == universe && query.visits == 2 && !r.verifier.active);
++	/* Returned evidence must be found without traversing an unrelated large
++	 * guard. This measures actual visited proof nodes, not wall-clock time. */
++	const struct ir_term *guard = shared(&r, 4096);
++	root = ir_proof(&r.verifier, r.verifier.proof_require, 2,
++		(const struct ir_term *[]){guard, universe}); query.visits = 0;
++	assert(ir_proof_find(&r.verifier, root, select_operation, &query, &match) == 1);
++	assert(match == universe && query.visits == 2);
++	/* If the returned branch lacks the requested operation, the guard is
++	 * still traversed. Query order is not evidence or guard elimination. */
++	root = ir_proof(&r.verifier, r.verifier.proof_require, 2,
++		(const struct ir_term *[]){universe, r.verifier.proof_empty_context}); query.visits = 0;
++	assert(ir_proof_find(&r.verifier, root, select_operation, &query, &match) == 1);
++	assert(match == universe && query.visits == 3);
+ 	/* A match inside an invalid producer is only a proposal. The independent
+ 	 * checker still rejects that producer and its fabricated displayed kind. */
+ 	root = ir_proof(&r.verifier, r.verifier.proof_claim, 5, (const struct ir_term *[]){universe,

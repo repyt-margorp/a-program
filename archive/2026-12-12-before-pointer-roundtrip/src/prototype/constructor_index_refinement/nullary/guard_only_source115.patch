@@ -1,0 +1,28 @@
+--- parent/elaboration_match_refine.c
++++ nullary/elaboration_match_refine.c
+@@ -1,5 +1,5 @@
+ #include "elaboration_match.h"
+-#include "index_default.h"
++#include "../index_default.h"
+ #include "memory.h"
+ #include "store.h"
+ 
+@@ -212,7 +212,6 @@
+ 		}
+ 	}
+ 	for (size_t i = 0; i < r->context_count; ++i) if (r->selected[i]) ++r->parameter_count;
+-	if (r->pattern_family && !r->parameter_count) return 0;
+ 	if (r->parameter_count > SIZE_MAX / sizeof(*r->parameters)) return -1;
+ 	r->parameters = r->parameter_count ? ir_malloc(r->parameter_count * sizeof(*r->parameters)) : NULL;
+ 	if (r->parameter_count && !r->parameters) return -1;
+--- parent/compile.c
++++ nullary/compile.c
+@@ -209,7 +209,7 @@
+ int ir_compiler_profile(struct ir_compiler *c, struct ir_checkpoints *checkpoints)
+ {
+ 	if (checkpoints->active || checkpoints->verifier != c->source->inferred->verifier || checkpoints->verifier->active) return 0;
+-	checkpoints->policy = c->policy; checkpoints->version = 114; checkpoints->freshness = &c->freshness; return 1;
++	checkpoints->policy = c->policy; checkpoints->version = 115; checkpoints->freshness = &c->freshness; return 1;
+ }
+ 
+ const struct ir_term *ir_compile_request(struct ir_compiler *c, const struct ir_module *input, struct ir_diagnostic *diagnostic)

@@ -1,0 +1,1 @@
+Bool:=@{false:*;true:*;};helper:=\x:Bool=>x;Tag:=@\b:Bool=>{off:* Bool.false;on:* Bool.true;};f:=\b:Bool=>\x:Tag b=>helper (x @(k self=>Bool) @off=>Bool.false @on=>Bool.true);G:=@f;w:=G.case0 Bool.false ((@helper).case0 Bool.false);w::G Bool.false Tag.off Bool.false;

@@ -1,0 +1,1 @@
+Bool:=@{false:*;true:*;};helper:=\x:Bool=>x;f:=\g:Bool->Bool=>\h:Bool->Bool=>\x:Bool=>\y:Bool=>(x @false=>g @true=>h) y;G:=@f;w:=\g:Bool->Bool=>\h:Bool->Bool=>\y:Bool=>G.case0 g h y (#EXTRACT(g y)) ((@g).call y);w::(g:Bool->Bool)->(h:Bool->Bool)->(y:Bool)->G g h Bool.false y (#EXTRACT(g y));

@@ -1,0 +1,1 @@
+Nat:=@{zero:*;succ:*->*;};Bool:=@{false:*;true:*;};Box:=@{box:(Bool->Bool)->*;};f:=\n:Nat=>n @zero=>Box.box (\x:Bool=>x) @succ k=>Box.box (\x:Bool=>(*k @box g=>g x));G:=@f;w:=\k:Nat=>G.case1 k;w::(k:Nat)->G (Nat.succ k) (Box.box (\x:Bool=>((#EXTRACT(f k)) @box g=>g x)));

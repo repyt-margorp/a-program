@@ -1,0 +1,1 @@
+Nat:=@{zero:*;succ:*->*;};W:=@{leaf:*;node:((A:@)->A->*)->*;};f:=\w:W=>w @leaf=>Nat.zero @node g=>Nat.succ (*g Nat Nat.zero);G:=@f;w:=\g:((A:@)->A->W)=>\r:Nat=>\q:G (#EXTRACT(g Nat Nat.zero)) r=>G.case1 g (#EXTRACT(g Nat Nat.zero)) ((@g).call Nat Nat.zero) r q;w::(g:((A:@)->A->W))->(r:Nat)->G (#EXTRACT(g Nat Nat.zero)) r->G (W.node g) (Nat.succ r);

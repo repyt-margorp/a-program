@@ -1,0 +1,1 @@
+Nat:=@{zero:*;succ:*->*;};List:=@{nil:*;cons:Nat->*->*;};Box:=@{box:Nat->*;};make:=\xs:List=>xs @nil=>Box.box Nat.zero @cons h tail=>(*tail @box v=>Box.box (Nat.succ v));f:=\xs:List=>(make xs) @box v=>v;G:=@f;w:=\xs:List=>\v:Nat=>\q:(@make) xs (Box.box v)=>G.case0 xs v q;w::(xs:List)->(v:Nat)->(@make) xs (Box.box v)->G xs v;

@@ -1,0 +1,434 @@
+--- a/src/compiler/compute.h
++++ b/src/compiler/compute.h
+@@ -13,7 +13,14 @@
+ 	 * Blocking and operational faults never select this alternative. Pending
+ 	 * continuation state belongs in the term before making the demand. */
+ 	const struct ir_term *invalid;
++	int (*ready)(const void *, const struct ir_term *);
++	const void *ready_state;
+ };
++/* The predicate reads only its operand and stable owner state. While it
++ * returns zero, changing that operand preserves the selected demand and its
++ * recovery term. The owner still decides admission when it becomes ready. */
++int ir_demand_until(struct ir_reduction *, size_t argument,
++	int (*ready)(const void *, const struct ir_term *), const void *state);
+ struct ir_rule {
+ 	const void *owner;
+ 	void *state;
+@@ -27,6 +34,7 @@
+ 	 * evaluator, host I/O or acceptance from this callback. */
+ 	int (*reduce)(void *, struct ir_graph *, const struct ir_term *, struct ir_reduction *);
+ };
++struct ir_compute_path;
+ struct ir_compute {
+ 	struct ir_graph *graph;
+ 	const struct ir_rule *rules;
+@@ -35,6 +43,7 @@
+ 	enum ir_compute_mode mode;
+ 	enum ir_compute_status status;
+ 	uint64_t steps;
++	struct ir_compute_path *path;
+ };
+ 
+ /* Exact arity, inert application view. No allocation or reduction. */
+@@ -49,6 +58,10 @@
+ 	const struct ir_term *, enum ir_compute_mode, const struct ir_term **);
+ void ir_compute_init(struct ir_compute *, struct ir_graph *, const struct ir_rule *,
+ 	size_t, const struct ir_term *, enum ir_compute_mode);
++/* Optional live demand state for a weak-head handle with a stable registry.
++ * Release it before destroying or reinitializing the handle. */
++int ir_compute_retain_demands(struct ir_compute *);
++void ir_compute_release_demands(struct ir_compute *);
+ /* Zero budget is inert. Fuel counts contractions, not terminal observation.
+  * Every completed contraction leaves the full residual term available.
+  * Strong normalization retains neutral demanded eliminations; weak-head
+--- a/src/compiler/compute.c
++++ b/src/compiler/compute.c
+@@ -19,15 +19,42 @@
+ 	return 1;
+ }
+ 
++int ir_demand_until(struct ir_reduction *reduction, size_t argument,
++	int (*ready)(const void *, const struct ir_term *), const void *state)
++{
++	reduction->argument = argument;
++	reduction->ready = ready;
++	reduction->ready_state = state;
++	return 2;
++}
++
+ enum edge { BODY, FUNCTION, ARGUMENT };
+ struct frame {
+ 	const struct ir_term *term;
+ 	const struct ir_term *invalid;
+ 	const struct ir_rule *owner;
++	int (*ready)(const void *, const struct ir_term *);
++	const void *ready_state;
++	size_t dependency;
+ 	enum ir_compute_mode mode;
+ 	enum edge edge;
+ 	int phase, demand, owner_known;
+ };
++struct ir_compute_path {
++	struct frame *frames;
++	size_t count, capacity;
++	struct ir_root_scope roots;
++};
++
++static int demand_roots(void *state, int (*visit)(void *, const struct ir_term *), void *work)
++{
++	struct ir_compute_path *path = state;
++	/* Frame terms are subterms of the live residual. A recovery term can
++	 * instead have been supplied by the waiting rule. */
++	for (size_t i = 0; i < path->count; ++i)
++		if (path->frames[i].invalid && !visit(work, path->frames[i].invalid)) return 0;
++	return 1;
++}
+ 
+ /* A neutral strict operand is not a returned runtime value. Strong
+  * normalization can retain its enclosing elimination and visit its operands;
+@@ -44,16 +71,33 @@
+ 	return 0;
+ }
+ 
+-static const struct ir_term *reconstruct(struct ir_graph *graph, const struct frame *stack,
+-	size_t parents, const struct ir_term *answer)
+-{
+-	for (size_t i = parents; answer && i; --i) {
+-		const struct frame *parent = &stack[i - 1];
++static const struct ir_term *reconstruct(struct ir_graph *graph, struct frame *stack,
++	size_t index, const struct ir_term *answer)
++{
++	stack[index].term = answer;
++	for (size_t i = index; answer && i; --i) {
++		struct frame *parent = &stack[i - 1];
+ 		if (parent->edge == BODY) answer = ir_lambda(graph, parent->term->as.lambda.binder, answer);
+ 		else if (parent->edge == FUNCTION) answer = ir_application(graph, answer, parent->term->as.application.argument);
+ 		else answer = ir_application(graph, parent->term->as.application.function, answer);
++		parent->term = answer;
+ 	}
+ 	return answer;
++}
++
++static size_t resume_path(struct frame *stack, size_t rewritten)
++{
++	size_t i = 0;
++	/* An outer request gets first refusal when the new operand satisfies
++	 * its condition. Ordinary traversal is rediscovered inside the focus. */
++	while (i < rewritten) {
++		const struct frame *parent = &stack[i];
++		if (!parent->ready || parent->dependency > rewritten ||
++			parent->ready(parent->ready_state, stack[parent->dependency].term)) break;
++		i = parent->dependency;
++	}
++	stack[i] = (struct frame){.term = stack[i].term, .mode = stack[i].mode, .demand = stack[i].demand};
++	return i + 1;
+ }
+ 
+ static const struct ir_rule *spine_owner(const struct ir_rule *rules, size_t count, const struct ir_term *head)
+@@ -65,8 +109,9 @@
+ 	return NULL;
+ }
+ 
+-int ir_compute_step(struct ir_graph *graph, const struct ir_rule *rules, size_t rule_count,
+-	const struct ir_term *term, enum ir_compute_mode mode, const struct ir_term **output)
++static int compute_step(struct ir_graph *graph, const struct ir_rule *rules, size_t rule_count,
++	const struct ir_term *term, enum ir_compute_mode mode, const struct ir_term **output,
++	struct ir_compute_path *path)
+ {
+ 	if (!graph || !term || !output || (rule_count && !rules) ||
+ 		(mode != IR_WEAK_HEAD && mode != IR_NORMAL_FORM)) return -1;
+@@ -74,12 +119,15 @@
+ 	const struct ir_identity_source *identities = ir_graph_identity_view(graph);
+ 	size_t identity_mark = identities ? identities->mark(identities->state) : 0;
+ 	const struct ir_term *committed = NULL;
+-	struct frame *stack = NULL;
+-	size_t count = 0, capacity = 0;
++	struct frame *stack = path ? path->frames : NULL;
++	size_t count = path ? path->count : 0, capacity = path ? path->capacity : 0;
++	size_t rewritten = 0;
+ 	struct ir_table normal = {0};
+ 	int result = -1;
+-	if (!ir_reserve((void **)&stack, &capacity, 1, sizeof(*stack))) goto done;
+-	stack[count++] = (struct frame){.term = term, .mode = mode};
++	if (!count) {
++		if (!ir_reserve((void **)&stack, &capacity, 1, sizeof(*stack))) goto done;
++		stack[count++] = (struct frame){.term = term, .mode = mode};
++	}
+ 	while (count) {
+ 		struct frame *frame = &stack[count - 1];
+ 		term = frame->term;
+@@ -113,7 +161,8 @@
+ 			if (action == -1 && !memory.failed) {
+ 				for (size_t i = count; i; --i) {
+ 					if (!stack[i - 1].invalid) continue;
+-					committed = reconstruct(graph, stack, i - 1, stack[i - 1].invalid);
++					rewritten = i - 1;
++					committed = reconstruct(graph, stack, rewritten, stack[rewritten].invalid);
+ 					if (committed) result = 1;
+ 					goto done;
+ 				}
+@@ -121,7 +170,8 @@
+ 			if (action < 0 || action > 3) goto done;
+ 			if (action == 3) { result = 2; goto done; }
+ 			if (action == 1) {
+-				committed = reconstruct(graph, stack, count - 1, reduction.term);
++				rewritten = count - 1;
++				committed = reconstruct(graph, stack, rewritten, reduction.term);
+ 				if (committed) result = 1;
+ 				goto done;
+ 			}
+@@ -131,6 +181,9 @@
+ 				while (head->kind == IR_APPLICATION) { ++arity; head = head->as.application.function; }
+ 				if (reduction.argument >= arity) goto done;
+ 				frame->invalid = reduction.invalid;
++				frame->ready = reduction.ready;
++				frame->ready_state = reduction.ready_state;
++				size_t parent = count - 1;
+ 				/* Retain a reconstruction path only; intermediate applications
+ 				 * are not evaluated instead of the explicitly demanded operand. */
+ 				size_t functions = arity - reduction.argument - 1;
+@@ -146,6 +199,7 @@
+ 					if (!functions) break;
+ 					--functions;
+ 				}
++				stack[parent].dependency = count - 1;
+ 				continue;
+ 			}
+ 			if (term->kind == IR_LAMBDA && frame->mode == IR_NORMAL_FORM) {
+@@ -178,19 +232,49 @@
+ 	}
+ 	result = 0;
+ done:
+-	free(stack);
+ 	free(normal.entries);
+ 	if (ir_memory_end(&memory)) result = -2;
+ 	if (identities && !identities->finish(identities->state, identity_mark, result == 1) && result != -2) result = -1;
++	if (path) {
++		path->frames = stack;
++		path->capacity = capacity;
++		path->count = result == 1 ? resume_path(stack, rewritten) : 0;
++	} else free(stack);
+ 	if (result == 1) *output = committed;
+ 	return result;
+ }
+ 
++int ir_compute_step(struct ir_graph *graph, const struct ir_rule *rules, size_t rule_count,
++	const struct ir_term *term, enum ir_compute_mode mode, const struct ir_term **output)
++{
++	return compute_step(graph, rules, rule_count, term, mode, output, NULL);
++}
++
+ void ir_compute_init(struct ir_compute *work, struct ir_graph *graph, const struct ir_rule *rules,
+ 	size_t count, const struct ir_term *term, enum ir_compute_mode mode)
+ {
+ 	*work = (struct ir_compute){.graph = graph, .rules = rules, .rule_count = count,
+ 		.term = term, .mode = mode, .status = IR_COMPUTE_PENDING};
++}
++
++int ir_compute_retain_demands(struct ir_compute *work)
++{
++	if (!work || work->mode != IR_WEAK_HEAD || work->path) return 0;
++	struct ir_compute_path *path = ir_calloc(1, sizeof(*path));
++	if (!path) return 0;
++	if (!ir_graph_roots_begin(work->graph, &path->roots, path, demand_roots)) { free(path); return 0; }
++	work->path = path;
++	return 1;
++}
++
++void ir_compute_release_demands(struct ir_compute *work)
++{
++	struct ir_compute_path *path = work->path;
++	if (!path) return;
++	ir_graph_roots_end(&path->roots);
++	free(path->frames);
++	free(path);
++	work->path = NULL;
+ }
+ 
+ enum ir_compute_status ir_compute_advance(struct ir_compute *work, uint64_t budget)
+@@ -199,7 +283,7 @@
+ 		if (work->steps == UINT64_MAX) { work->status = IR_COMPUTE_FAULT; break; }
+ 		if (!ir_graph_collect_boundary(work->graph, work->term)) { work->status = IR_COMPUTE_FAULT; break; }
+ 		const struct ir_term *answer = NULL;
+-		int status = ir_compute_step(work->graph, work->rules, work->rule_count, work->term, work->mode, &answer);
++		int status = compute_step(work->graph, work->rules, work->rule_count, work->term, work->mode, &answer, work->path);
+ 		if (status == 1) { work->term = answer; ++work->steps; --budget; }
+ 		else work->status = status == 0 ? IR_COMPUTE_DONE : status == 2 ? IR_COMPUTE_BLOCKED : status == -2 ? IR_COMPUTE_FAULT : IR_COMPUTE_ERROR;
+ 	}
+--- a/src/compiler/verify.h
++++ b/src/compiler/verify.h
+@@ -96,6 +96,7 @@
+ 	void *state, const struct ir_term **match);
+ const struct ir_term *ir_sequent_term(struct ir_verifier *, const struct ir_sequent *);
+ int ir_sequent_view(const struct ir_verifier *, const struct ir_term *, struct ir_sequent *);
++int ir_sequent_ready(const void *, const struct ir_term *);
+ const struct ir_term *ir_context_extend(struct ir_verifier *, const struct ir_term *context,
+ 	const struct ir_term *type, const struct ir_object *binder);
+ int ir_context_view(const struct ir_verifier *, const struct ir_term *, const struct ir_term **parent,
+--- a/src/compiler/verify.c
++++ b/src/compiler/verify.c
+@@ -218,6 +218,11 @@
+ 	return 0;
+ }
+ 
++int ir_sequent_ready(const void *verifier, const struct ir_term *term)
++{
++	return ir_sequent_view(verifier, term, NULL);
++}
++
+ const struct ir_term *ir_context_extend(struct ir_verifier *verifier, const struct ir_term *context,
+ 	const struct ir_term *type, const struct ir_object *binder)
+ {
+@@ -533,7 +538,7 @@
+ 	struct ir_verifier *verifier = state;
+ 	const struct ir_term *head, *arguments[5];
+ 	if (ir_spine(term, 5, &head, arguments) && head == verifier->commit) {
+-		if (!ir_sequent_view(verifier, arguments[4], NULL)) { out->argument = 4; return 2; }
++		if (!ir_sequent_ready(verifier, arguments[4])) return ir_demand_until(out, 4, ir_sequent_ready, verifier);
+ 		out->term = commit(verifier, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]);
+ 		return out->term ? 1 : -1;
+ 	}
+@@ -598,7 +603,9 @@
+ 	if (!request) { free(verification); return NULL; }
+ 	*verification = (struct ir_verification){.verifier = verifier, .certificate = certificate};
+ 	ir_compute_init(&verification->work, verifier->language->graph, verifier->computations, verifier->computation_count, request, IR_WEAK_HEAD);
+-	if (!ir_graph_roots_begin(verifier->language->graph, &verification->roots, verification, verification_roots)) {
++	if (!ir_compute_retain_demands(&verification->work) ||
++		!ir_graph_roots_begin(verifier->language->graph, &verification->roots, verification, verification_roots)) {
++		ir_compute_release_demands(&verification->work);
+ 		free(verification); return NULL;
+ 	}
+ 	++verifier->active;
+@@ -609,6 +616,7 @@
+ {
+ 	if (!verification) return;
+ 	ir_graph_roots_end(&verification->roots);
++	ir_compute_release_demands(&verification->work);
+ 	--verification->verifier->active;
+ 	free(verification->index.alpha_pairs.entries);
+ 	free(verification->index.table.entries);
+--- a/src/compiler/inferred.h
++++ b/src/compiler/inferred.h
+@@ -28,6 +28,7 @@
+ int ir_inferred_binding_view(const struct ir_inferred *, const struct ir_term *descriptor,
+ 	const struct ir_term **origin, const struct ir_term **original);
+ int ir_inferred_view(const struct ir_inferred *, const struct ir_term *, const struct ir_term **certificate, struct ir_sequent *);
++int ir_inferred_ready(const void *, const struct ir_term *);
+ const struct ir_term *ir_inferred_claim(struct ir_inferred *, const struct ir_term *);
+ /* Read only the judgement written in a native claim. This grants no evidence;
+  * conditional consumers must retain the complete claim for fresh admission. */
+--- a/src/compiler/inferred.c
++++ b/src/compiler/inferred.c
+@@ -44,6 +44,11 @@
+ 		!ir_sequent_view(inferred->verifier, arguments[1], sequent)) return 0;
+ 	if (certificate) *certificate = arguments[0];
+ 	return 1;
++}
++
++int ir_inferred_ready(const void *inferred, const struct ir_term *term)
++{
++	return ir_inferred_view(inferred, term, NULL, NULL);
+ }
+ 
+ static const struct ir_term *details(const struct ir_inferred *inferred, const struct ir_term *descriptor)
+--- a/src/compiler/elaboration.c
++++ b/src/compiler/elaboration.c
+@@ -259,7 +259,8 @@
+ 	if (!ir_spine(term, count, &head, arguments)) { free(premises); free(arguments); return -1; }
+ 	for (size_t i = 0; i < rule->premise_count; ++i) {
+ 		if (!ir_inferred_view(source->inferred, arguments[i + 1], NULL, &premises[i])) {
+-			out->argument = i + 1; free(premises); free(arguments); return 2;
++			free(premises); free(arguments);
++			return ir_demand_until(out, i + 1, ir_inferred_ready, source->inferred);
+ 		}
+ 	}
+ 	uint64_t code, calls;
+@@ -460,7 +461,7 @@
+ 	const struct ir_term *head, *arguments[5];
+ 	if (ir_spine(term, 3, &head, arguments) && head == source->rule_result) {
+ 		struct ir_sequent proposed;
+-		if (!ir_sequent_view(verifier, arguments[1], &proposed)) { out->argument = 1; return 2; }
++		if (!ir_sequent_view(verifier, arguments[1], &proposed)) return ir_demand_until(out, 1, ir_sequent_ready, verifier);
+ 		if (proposed.kind < IR_CONTEXT || proposed.kind >= IR_DATA) return -1;
+ 		const struct ir_proof_rule *rule = native_rule(source, source->conversion->proof_normalize);
+ 		if (!rule || rule->arity != 1 || rule->premise_count != 1) return -1;
+@@ -476,8 +477,9 @@
+ 		return out->term ? 1 : -2;
+ 	}
+ 	if (ir_spine(term, 2, &head, arguments) && head == source->attempt) {
+-		if (ir_inferred_view(source->inferred, arguments[0], NULL, NULL)) { out->term = arguments[0]; return 1; }
+-		out->argument = 0; out->invalid = arguments[1]; return 2;
++		if (ir_inferred_ready(source->inferred, arguments[0])) { out->term = arguments[0]; return 1; }
++		out->invalid = arguments[1];
++		return ir_demand_until(out, 0, ir_inferred_ready, source->inferred);
+ 	}
+ 	if (ir_spine(term, 1, &head, arguments) && head == source->prove) {
+ 		out->term = ir_elaboration_apply(source, source->finish, 3,
+@@ -486,7 +488,7 @@
+ 	}
+ 	if (ir_spine(term, 3, &head, arguments) && head == source->finish) {
+ 		struct ir_sequent sequent;
+-		if (!ir_sequent_view(verifier, arguments[1], &sequent)) { out->argument = 1; return 2; }
++		if (!ir_sequent_view(verifier, arguments[1], &sequent)) return ir_demand_until(out, 1, ir_sequent_ready, verifier);
+ 		out->term = arguments[2] == source->empty ? ir_inferred_term(source->inferred, arguments[0], &sequent) :
+ 			ir_inferred_detailed(source->inferred, arguments[0], &sequent, arguments[2]);
+ 		return out->term ? 1 : -1;
+--- a/src/compiler/compile.c
++++ b/src/compiler/compile.c
+@@ -113,7 +113,7 @@
+ 	struct ir_statement statement; uint64_t flags;
+ 	if (ir_spine(term, 2, &head, a) && head == c->retained) {
+ 		struct ir_sequent checked;
+-		if (!ir_sequent_view(v, a[1], &checked)) { out->argument = 1; return 2; }
++		if (!ir_sequent_view(v, a[1], &checked)) return ir_demand_until(out, 1, ir_sequent_ready, v);
+ 		if (checked.kind != IR_CONTEXT || checked.context != v->empty_context ||
+ 			checked.subject != v->empty_context || checked.classifier != v->no_classifier) return -1;
+ 		out->term = apply(c, c->next, 4,
+@@ -142,7 +142,7 @@
+ 		return out->term ? 1 : -1;
+ 	}
+ 	if (ir_spine(term, 5, &head, a) && head == c->synth) {
+-		if (!ir_inferred_view(source->inferred, a[4], NULL, NULL)) { out->argument = 4; return 2; }
++		if (!ir_inferred_ready(source->inferred, a[4])) return ir_demand_until(out, 4, ir_inferred_ready, source->inferred);
+ 		/* Generated native evidence cannot depend on certificate programs. */
+ 		if (ir_verifier_exportable(v, a[4]) != 1) return -1;
+ 		const struct ir_term *claim = ir_inferred_claim(source->inferred, a[4]);
+@@ -152,7 +152,7 @@
+ 	}
+ 	if (!ir_spine(term, 6, &head, a) || head != c->admit) return 0;
+ 	struct ir_sequent sequent;
+-	if (!ir_sequent_view(v, a[5], &sequent)) { out->argument = 5; return 2; }
++	if (!ir_sequent_view(v, a[5], &sequent)) return ir_demand_until(out, 5, ir_sequent_ready, v);
+ 	const struct ir_term *origin;
+ 	if (sequent.context != v->empty_context || !pop(c, a[1], list) || !row(c, list[0], &statement, &flags, &origin)) return -1;
+ 	const struct ir_term *payload = a[4], *classifier = sequent.classifier;
+--- a/src/prototype/descriptor_subject/import_references/compile.c
++++ b/src/prototype/descriptor_subject/import_references/compile.c
+@@ -113,7 +113,7 @@
+ 	struct ir_statement statement; uint64_t flags;
+ 	if (ir_spine(term, 3, &head, a) && head == c->retained) {
+ 		struct ir_sequent checked;
+-		if (!ir_sequent_view(v, a[2], &checked)) { out->argument = 2; return 2; }
++		if (!ir_sequent_view(v, a[2], &checked)) return ir_demand_until(out, 2, ir_sequent_ready, v);
+ 		if (checked.kind != IR_CONTEXT || checked.context != v->empty_context ||
+ 			checked.subject != v->empty_context || checked.classifier != v->no_classifier) return -1;
+ 		out->term = apply(c, c->next, 4,
+@@ -142,7 +142,7 @@
+ 		return out->term ? 1 : -1;
+ 	}
+ 	if (ir_spine(term, 5, &head, a) && head == c->synth) {
+-		if (!ir_inferred_view(source->inferred, a[4], NULL, NULL)) { out->argument = 4; return 2; }
++		if (!ir_inferred_ready(source->inferred, a[4])) return ir_demand_until(out, 4, ir_inferred_ready, source->inferred);
+ 		/* Generated native evidence cannot depend on certificate programs. */
+ 		if (ir_verifier_exportable(v, a[4]) != 1) return -1;
+ 		const struct ir_term *claim = ir_inferred_claim(source->inferred, a[4]);
+@@ -152,7 +152,7 @@
+ 	}
+ 	if (!ir_spine(term, 6, &head, a) || head != c->admit) return 0;
+ 	struct ir_sequent sequent;
+-	if (!ir_sequent_view(v, a[5], &sequent)) { out->argument = 5; return 2; }
++	if (!ir_sequent_view(v, a[5], &sequent)) return ir_demand_until(out, 5, ir_sequent_ready, v);
+ 	const struct ir_term *origin;
+ 	if (sequent.context != v->empty_context || !pop(c, a[1], list) || !row(c, list[0], &statement, &flags, &origin)) return -1;
+ 	const struct ir_term *payload = a[4], *classifier = sequent.classifier;

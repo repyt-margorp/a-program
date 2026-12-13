@@ -1,0 +1,20 @@
+--- a/tests/abstraction.c
++++ b/tests/abstraction.c
+@@ -137,7 +137,16 @@
+ 		const struct ir_term *blocked_request = ir_elaboration_abstract_computation(&f.e.core, untrusted, type_desc, continuation);
+ 		struct ir_compute blocked_work;
+ 		ir_compute_init(&blocked_work, r->graph, r->verifier.computations, r->verifier.computation_count, blocked_request, IR_WEAK_HEAD);
+-		assert(ir_compute_advance(&blocked_work, 1000000) == IR_COMPUTE_BLOCKED);
++		enum ir_compute_status planned = ir_compute_advance(&blocked_work, 1000000);
++		fprintf(stderr, "blocked producer planning=%d\n", planned);
++		if (planned == IR_COMPUTE_DONE) {
++			const struct ir_term *claim = ir_inferred_claim(&r->inferred, blocked_work.term);
++			struct ir_verification *native = ir_verification_start(&r->verifier, claim); assert(native);
++			enum ir_compute_status checked = ir_verification_advance(native, 1000000);
++			fprintf(stderr, "blocked producer native=%d\n", checked);
++			assert(checked == IR_COMPUTE_BLOCKED && !ir_verification_result(native, NULL));
++			ir_verification_destroy(native);
++		} else assert(planned == IR_COMPUTE_BLOCKED);
+ 	} else {
+ 		size_t whole_length; char *whole = save(&f, work.term, &whole_length);
+ 		for (size_t cut = 0; cut < 3; ++cut) {

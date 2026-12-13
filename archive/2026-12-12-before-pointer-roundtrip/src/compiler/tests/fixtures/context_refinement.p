@@ -1,0 +1,24 @@
+// Ordinary indexed transport with dependent ambient values.
+Bool:=@{false:*;true:*;};
+Nat:=@{zero:*;succ:*->*;};
+Eq:=\A:@=>@\left:A=>@\right:A=>{refl:(z:A)->* z z;};
+transport:=\A:@=>\P:A->@=>\x:A=>\y:A=>\q:P x=>\p:Eq A x y=>p @(left right self=>P right) @refl z=>q;
+transport::(A:@)->(P:A->@)->(x:A)->(y:A)->P x->Eq A x y->P y;
+twice:=\A:@=>\P:A->@=>\x:A=>\y:A=>\q:P x=>\f:P y->P y=>\p:Eq A x y=>p @(left right self=>P right) @refl z=>f q;
+twice::(A:@)->(P:A->@)->(x:A)->(y:A)->P x->(P y->P y)->Eq A x y->P y;
+P:=\b:Bool=>b @false=>Nat @true=>Bool;
+main:=transport Bool P Bool.false Bool.false (Nat.succ Nat.zero) ((Eq Bool).refl Bool.false);
+main::Nat;
+expected:=Nat.succ Nat.zero;
+second:=twice Bool P Bool.false Bool.false (Nat.succ Nat.zero) (\n:Nat=>Nat.succ n) ((Eq Bool).refl Bool.false);
+second::Nat;
+second_expected:=Nat.succ (Nat.succ Nat.zero);
+truth:=transport Bool P Bool.true Bool.true Bool.true ((Eq Bool).refl Bool.true);truth::Bool;truth_expected:=Bool.true;
+Token:=@{first:*;second:*;};token_family:=\b:Bool=>Token;
+first:=transport Bool token_family Bool.false Bool.false Token.first ((Eq Bool).refl Bool.false);first_expected:=Token.first;
+second_token:=transport Bool token_family Bool.false Bool.false Token.second ((Eq Bool).refl Bool.false);second_token_expected:=Token.second;
+rebuild:=\A:@=>\x:A=>\y:A=>\p:Eq A x y=>p @(left right self=>Eq A left right) @refl z=>p;
+proof_again:=rebuild Bool Bool.false Bool.false ((Eq Bool).refl Bool.false);proof_expected:=(Eq Bool).refl Bool.false;
+transport_eq:=\A:@=>\P:A->@=>\x:A=>\y:A=>\q:P x=>\e:Eq (P x) q q=>\p:Eq A x y=>p @(left right self=>Eq (P right) (transport A P left right q self) (transport A P left right q self)) @refl z=>e;
+transport_eq::(A:@)->(P:A->@)->(x:A)->(y:A)->(q:P x)->Eq (P x) q q->(p:Eq A x y)->Eq (P y) (transport A P x y q p) (transport A P x y q p);
+chain:=transport_eq Bool P Bool.false Bool.false (Nat.succ Nat.zero) ((Eq Nat).refl (Nat.succ Nat.zero)) ((Eq Bool).refl Bool.false);chain_expected:=(Eq Nat).refl (Nat.succ Nat.zero);

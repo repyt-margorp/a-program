@@ -1,0 +1,6 @@
+list_type := \a_type:@=>@{ nil:*; cons:a_type->*->*; };
+indexed := @\a_type:@=>{ make:(b_type:@)->* b_type; };
+use := \a_type:@=>\item:indexed a_type=>item
+	@(b_type self=>list_type b_type)
+	@make b_type=>(list_type b_type).nil;
+use :: (a_type:@)->indexed a_type->list_type a_type;

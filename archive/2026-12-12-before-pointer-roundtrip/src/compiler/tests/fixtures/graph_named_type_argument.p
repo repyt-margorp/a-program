@@ -1,0 +1,1 @@
+Nat:=@{zero:*;succ:*->*;};id:=\A:@=>\x:A=>x;f:=\x:Nat=>id Nat x;G:=@f;w:=\x:Nat=>G.case0 x x ((@id Nat).case0 x);w::(x:Nat)->G x x;

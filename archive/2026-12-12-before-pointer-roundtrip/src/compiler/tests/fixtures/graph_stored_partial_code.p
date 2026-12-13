@@ -1,0 +1,1 @@
+Bool:=@{false:*;true:*;};f:=\g:#U (Bool->#F #UNSPECIFIED #empty_effects Bool)=>&(\x:Bool=>(#FORCE g) x);G:=@f;w:=\g:#U (Bool->#F #UNSPECIFIED #empty_effects Bool)=>G.case0 g;w::(g:#U (Bool->#F #UNSPECIFIED #empty_effects Bool))->G g &(\x:Bool=>(#FORCE g) x);

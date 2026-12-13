@@ -1,0 +1,180 @@
+--- a/src/ir_rewrite/core.c
++++ b/src/ir_rewrite/core.c
+@@ -109,9 +109,9 @@
+ 		.as.application = {function, argument}}, function, argument);
+ }
+ 
+-int ir_free_occurs(const struct ir_term *term, const struct ir_object *binder)
+-{
+-	if (!term || !binder) return 0;
++int ir_term_any(const struct ir_term *term, int (*select)(void *, const struct ir_term *), void *state)
++{
++	if (!term || !select) return 0;
+ 	const struct ir_term **stack = NULL;
+ 	size_t count = 0, capacity = 0;
+ 	struct ir_table seen = {0};
+@@ -123,13 +123,13 @@
+ 		struct ir_entry *entry = ir_table_find(&seen, term, NULL, 0);
+ 		if (entry && entry->first) continue;
+ 		if (!ir_table_put(&seen, term, NULL, 0, term)) goto done;
+-		if (term->kind == IR_REFERENCE) {
+-			if (term->as.reference == binder) { result = 1; goto done; }
+-		} else if (term->kind == IR_LAMBDA) {
+-			if (term->as.lambda.binder != binder) {
+-				if (!ir_reserve((void **)&stack, &capacity, count + 1, sizeof(*stack))) goto done;
+-				stack[count++] = term->as.lambda.body;
+-			}
++		int selected = select(state, term);
++		if (selected < 0) goto done;
++		if (selected == 1) { result = 1; goto done; }
++		if (selected == 2 || term->kind == IR_REFERENCE) continue;
++		if (term->kind == IR_LAMBDA) {
++			if (!ir_reserve((void **)&stack, &capacity, count + 1, sizeof(*stack))) goto done;
++			stack[count++] = term->as.lambda.body;
+ 		} else {
+ 			if (!ir_reserve((void **)&stack, &capacity, count + 2, sizeof(*stack))) goto done;
+ 			stack[count++] = term->as.application.argument;
+@@ -141,6 +141,18 @@
+ 	free(stack);
+ 	free(seen.entries);
+ 	return result;
++}
++
++static int free_occurrence(void *state, const struct ir_term *term)
++{
++	const struct ir_object *binder = *(const struct ir_object *const *)state;
++	if (term->kind == IR_REFERENCE && term->as.reference == binder) return 1;
++	return term->kind == IR_LAMBDA && term->as.lambda.binder == binder ? 2 : 0;
++}
++
++int ir_free_occurs(const struct ir_term *term, const struct ir_object *binder)
++{
++	return binder ? ir_term_any(term, free_occurrence, &binder) : 0;
+ }
+ 
+ struct scope { const struct ir_object *left, *right; size_t parent; };
+--- a/src/ir_rewrite/core.h
++++ b/src/ir_rewrite/core.h
+@@ -55,6 +55,10 @@
+  * Replacements are not recursively substituted. Bound variables are freshened
+  * where necessary to prevent capture, preserving free-reference identity. */
+ int ir_free_occurs(const struct ir_term *term, const struct ir_object *binder);
++/* Visit each reachable immutable node once. A node-local predicate returns
++ * 0 to descend, 1 to match, 2 to prune, or -1 on failure. This is structural
++ * inspection only; predicates do not dispatch owners or establish evidence. */
++int ir_term_any(const struct ir_term *, int (*select)(void *, const struct ir_term *), void *);
+ int ir_alpha_equal(const struct ir_term *left, const struct ir_term *right);
+ const struct ir_term *ir_substitute(struct ir_graph *graph, const struct ir_term *term,
+ 	size_t count, const struct ir_binding *bindings);
+--- a/src/ir_rewrite/verify.c
++++ b/src/ir_rewrite/verify.c
+@@ -65,14 +65,28 @@
+ 	return define(verifier, operation, IR_PROOF_PROGRAM, arity, premise_count, state, conclude);
+ }
+ 
++static int program_reference(void *state, const struct ir_term *term)
++{
++	if (term->kind != IR_REFERENCE) return 0;
++	const struct ir_entry *entry = ir_table_find(state, term->as.reference, NULL, 0);
++	return entry && entry->first;
++}
++
+ int ir_verifier_exportable(const struct ir_verifier *verifier, const struct ir_term *term)
+ {
++	struct ir_table programs = {0};
++	int result = -1;
+ 	for (size_t i = 0; i < verifier->rule_count; ++i) {
+ 		if (verifier->rules[i].kind != IR_PROOF_PROGRAM) continue;
+-		int occurs = ir_free_occurs(term, verifier->rules[i].operation->as.reference);
+-		if (occurs) return occurs < 0 ? -1 : 0;
+-	}
+-	return 1;
++		const struct ir_object *operation = verifier->rules[i].operation->as.reference;
++		if (!ir_table_put(&programs, operation, NULL, 0, operation)) goto done;
++	}
++	/* Named operations are semantic objects, so Lambda cannot bind them.
++	 * One structural scan enforces the same forbidden-reference policy. */
++	int occurs = programs.count ? ir_term_any(term, program_reference, &programs) : 0;
++	result = occurs < 0 ? -1 : !occurs;
++done:
++	free(programs.entries); return result;
+ }
+ 
+ const struct ir_term *ir_proof(struct ir_verifier *verifier, const struct ir_term *operation,
+--- a/src/ir_rewrite/runtime.c
++++ b/src/ir_rewrite/runtime.c
+@@ -37,7 +37,7 @@
+ 	/* This version commits to the native engine, pure equations and strategy.
+ 	 * Observable semantic changes require a version bump, not a hash shortcut. */
+ 	return policy && ir_language_register(&runtime->language, "native_verification_policy", policy) &&
+-		ir_checkpoints_init(&runtime->checkpoints, &runtime->verifier, &runtime->scalars, policy, 77);
++		ir_checkpoints_init(&runtime->checkpoints, &runtime->verifier, &runtime->scalars, policy, 78);
+ }
+ 
+ int ir_runtime_destroy(struct ir_runtime *runtime)
+--- a/src/ir_rewrite/compile.c
++++ b/src/ir_rewrite/compile.c
+@@ -189,7 +189,7 @@
+ int ir_compiler_profile(struct ir_compiler *c, struct ir_checkpoints *checkpoints)
+ {
+ 	if (checkpoints->active || checkpoints->verifier != c->source->inferred->verifier || checkpoints->verifier->active) return 0;
+-	checkpoints->policy = c->policy; checkpoints->version = 79; checkpoints->freshness = &c->freshness; return 1;
++	checkpoints->policy = c->policy; checkpoints->version = 80; checkpoints->freshness = &c->freshness; return 1;
+ }
+ 
+ const struct ir_term *ir_compile_request(struct ir_compiler *c, const struct ir_module *input, struct ir_diagnostic *diagnostic)
+--- a/src/ir_rewrite/tests/core.c
++++ b/src/ir_rewrite/tests/core.c
+@@ -3,6 +3,31 @@
+ 
+ #include <assert.h>
+ #include <stdio.h>
++
++struct reference_query { const struct ir_object *object; size_t visited; };
++
++static int reference(void *state, const struct ir_term *term)
++{
++	struct reference_query *query = state; ++query->visited;
++	return term->kind == IR_REFERENCE && term->as.reference == query->object;
++}
++
++static size_t query_fault(size_t after)
++{
++	struct ir_graph *graph = ir_graph_create(); assert(graph);
++	const struct ir_object *x = ir_object_create(graph, IR_BINDER, NULL, NULL);
++	const struct ir_object *y = ir_object_create(graph, IR_BINDER, NULL, NULL);
++	const struct ir_term *term = ir_reference(graph, x);
++	for (size_t i = 0; i < 64; ++i) term = ir_application(graph, term, term);
++	assert(term);
++	struct reference_query query = {.object = y};
++	struct ir_memory_scope memory; ir_memory_begin(&memory, after);
++	int result = ir_term_any(term, reference, &query);
++	int failed = ir_memory_end(&memory);
++	if (after == SIZE_MAX) assert(!failed && !result && query.visited == 65);
++	else assert(failed && result == -1);
++	size_t count = memory.attempts; ir_graph_destroy(graph); return count;
++}
+ 
+ static void roundtrip(struct ir_graph *graph, const struct ir_term *input, const struct ir_term *pattern)
+ {
+@@ -46,8 +71,12 @@
+ 	assert(ir_alpha_equal(identity, ir_lambda(graph, y, vx)) == 0);
+ 	assert(ir_alpha_equal(ir_lambda(graph, x, vy), ir_lambda(graph, y, vy)) == 0);
+ 	assert(ir_free_occurs(identity, x) == 0 && ir_free_occurs(ir_lambda(graph, y, vx), x) == 1);
++	struct reference_query query = {.object = x};
++	assert(ir_term_any(identity, reference, &query) == 1);
+ 	assert(ir_free_occurs(ir_application(graph, identity, vx), x) == 1);
+ 	assert(ir_free_occurs(ir_application(graph, identity, vy), x) == 0);
++	size_t query_allocations = query_fault(SIZE_MAX);
++	for (size_t i = 0; i < query_allocations; ++i) query_fault(i);
+ 
+ 	const int owner = 1, payload = 2;
+ 	const struct ir_object *first = ir_object_create(graph, IR_SEMANTIC, &owner, &payload);
+@@ -140,6 +169,6 @@
+ 	ir_graph_destroy(graph);
+ 	size_t faults = abstraction_fault(SIZE_MAX); assert(faults);
+ 	for (size_t i = 0; i < faults; ++i) abstraction_fault(i);
+-	printf("core: exact sharing, nominal references, scoped alpha, capture-free substitution, structural abstraction/beta and %zu abstraction allocation faults passed\n", faults);
++	printf("core: exact sharing, nominal references, scoped alpha, capture-free substitution, shared DAG queries and %zu query/%zu abstraction allocation faults passed\n", query_allocations, faults);
+ 	return 0;
+ }

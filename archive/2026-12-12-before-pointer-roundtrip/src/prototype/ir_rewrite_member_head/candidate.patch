@@ -1,0 +1,156 @@
+--- a/src/ir_rewrite/elaboration_declaration.c
++++ b/src/ir_rewrite/elaboration_declaration.c
+@@ -75,7 +75,7 @@
+ 	struct ir_elaboration_datatype *owner = adapter->datatype;
+ 	struct ir_elaboration *source = owner->source;
+ 	struct ir_datatypes *data = owner->rules->data;
+-	const struct ir_term *head, *a[13], *certificate;
++	const struct ir_term *head, *a[13];
+ 	struct ir_sequent sequent;
+ 	if (ir_spine(term, 3, &head, a) && head == adapter->captures) {
+ 		if (a[2] == data->captures_empty) {
+@@ -131,7 +131,7 @@
+ 		return out->term ? 1 : -1;
+ 	}
+ 	if (ir_spine(term, 13, &head, a) && head == adapter->body) {
+-		if (!ir_inferred_view(source->inferred, a[12], &certificate, &sequent)) { out->argument = 12; return 2; }
++		if (!ir_inferred_view(source->inferred, a[12], NULL, &sequent)) { out->argument = 12; return 2; }
+ 		if ((sequent.kind != IR_VALUE_TYPE && sequent.kind != IR_COMPUTATION_TYPE) || !ir_universe_level(sequent.classifier, NULL)) return -1;
+ 		const struct ir_term *bound = ir_universe_max(owner->pi->pi, a[6], sequent.classifier); if (!bound) return -1;
+ 		if (bound != a[6]) {
+@@ -155,20 +155,21 @@
+ 		return out->term ? 1 : -1;
+ 	}
+ 	if (ir_spine(term, 4, &head, a) && (head == adapter->member || head == adapter->member_head)) {
+-		if (!ir_inferred_view(source->inferred, a[3], &certificate, &sequent)) { out->argument = 3; return 2; }
++		if (!ir_inferred_view(source->inferred, a[3], NULL, &sequent)) { out->argument = 3; return 2; }
+ 		if (!ir_value_judgement(&sequent)) return -1;
+ 		const struct ir_term *family;
+ 		if (!code_family(owner, sequent.subject, &family)) {
+ 			if (head == adapter->member_head) return -1;
+-			const struct ir_term *proof = ir_proof(owner->rules->verifier, source->conversion->proof_head, 1, &certificate);
+-			const struct ir_term *headed = proof ? ir_elaboration_prove(source, proof) : NULL;
++			const struct ir_term *headed = ir_elaboration_native(source, source->conversion->proof_head, 1, &a[3]);
+ 			out->term = headed ? apply(adapter, adapter->member_head, 4,
+ 				(const struct ir_term *[]){a[0], a[1], a[2], headed}) : NULL;
+ 			return out->term ? 1 : -1;
+ 		}
+ 		const struct ir_term *constructor = ir_datatype_constructor(data, family, a[2]);
+ 		const struct ir_term *environment = ir_elaboration_binding(source, a[1], sequent.subject, a[3]);
+-		out->term = constructor && environment ? ir_elaboration_context(source, a[0], environment, constructor) : NULL;
++		const struct ir_term *candidate = constructor && environment ? ir_elaboration_context(source, a[0], environment, constructor) : NULL;
++		out->term = candidate ? ir_elaboration_native(source, source->inferred->verifier->proof_require, 2,
++			(const struct ir_term *[]){a[3], candidate}) : NULL;
+ 		return out->term ? 1 : -1;
+ 	}
+ 	return 0;
+--- a/src/ir_rewrite/tests/declaration_context.c
++++ b/src/ir_rewrite/tests/declaration_context.c
+@@ -3,6 +3,30 @@
+ 
+ #include <assert.h>
+ #include <stdio.h>
++
++static const char wait_owner, wait_proof_owner;
++
++static int block(void *state, struct ir_graph *graph, const struct ir_term *term, struct ir_reduction *out)
++{
++	(void)graph; (void)out;
++	return term == state ? 3 : 0;
++}
++
++static int waiting(void *state, struct ir_verifier *verifier, const struct ir_term *const *arguments,
++	const struct ir_sequent *premises, struct ir_conclusion *conclusion)
++{
++	(void)verifier; (void)arguments; (void)premises;
++	conclusion->computation = state; return 2;
++}
++
++static const struct ir_term *planned(struct ir_runtime *r, const struct ir_term *request)
++{
++	assert(request);
++	struct ir_compute work;
++	ir_compute_init(&work, r->graph, r->verifier.computations, r->verifier.computation_count, request, IR_WEAK_HEAD);
++	assert(ir_compute_advance(&work, 1000000) == IR_COMPUTE_DONE);
++	return work.term;
++}
+ 
+ static struct ir_sequent checked(struct ir_runtime *r, const struct ir_term *certificate)
+ {
+@@ -25,11 +49,41 @@
+ 	const struct ir_term *input)
+ {
+ 	const struct ir_term *request = ir_elaboration_request(&e->core, r->verifier.proof_empty_context, e->core.empty, input);
+-	assert(request);
+-	struct ir_compute work;
+-	ir_compute_init(&work, r->graph, r->verifier.computations, r->verifier.computation_count, request, IR_WEAK_HEAD);
+-	assert(ir_compute_advance(&work, 1000000) == IR_COMPUTE_DONE);
+-	return checked(r, ir_inferred_claim(&r->inferred, work.term));
++	return checked(r, ir_inferred_claim(&r->inferred, planned(r, request)));
++}
++
++static void member_producers(struct ir_runtime *r, struct ir_elaborator *e,
++	const struct ir_term *type, const struct ir_term *label)
++{
++	const struct ir_term *value = ir_elaboration_request(&e->core, r->verifier.proof_empty_context, e->core.empty, type);
++	value = ir_elaboration_apply(&e->core, e->core.as_value, 1, &value);
++	value = planned(r, value);
++	const struct ir_term *returned = planned(r, ir_elaboration_native(&e->core, r->cbpv_rules.return_, 1, &value));
++	value = planned(r, ir_elaboration_native(&e->core, r->cbpv_rules.extract, 1, &returned));
++	struct ir_sequent code = checked(r, ir_inferred_claim(&r->inferred, value));
++	const struct ir_term *context = planned(r, ir_elaboration_prove(&e->core, r->verifier.proof_empty_context));
++	const struct ir_term *wait = ir_language_intrinsic(&r->language, "test_member_wait_v1", &wait_owner);
++	assert(wait && ir_verifier_compute(&r->verifier, (struct ir_rule){&wait_owner, (void *)wait, block}));
++	const struct ir_term *blocked = ir_verifier_register(&r->verifier, "test_member_wait_proof_v1",
++		&wait_proof_owner, 0, 0, (void *)wait, waiting);
++	assert(blocked);
++	for (int mode = 0; mode < 3; ++mode) {
++		const struct ir_term *argument = value;
++		if (mode) {
++			const struct ir_term *dependency = mode == 2 ? blocked : ir_universe(&r->pi, "0");
++			const struct ir_term *producer = ir_proof(&r->verifier, r->verifier.proof_require, 2,
++				(const struct ir_term *[]){dependency, ir_inferred_claim(&r->inferred, value)});
++			argument = ir_inferred_term(&r->inferred, producer, &code);
++		}
++		const struct ir_term *request = ir_elaboration_apply(&e->core, e->declaration.member, 4,
++			(const struct ir_term *[]){context, e->core.empty, label, argument});
++		const struct ir_term *candidate = planned(r, request);
++		const struct ir_term *claim = ir_inferred_claim(&r->inferred, candidate); assert(claim);
++		struct ir_verification *verification = ir_verification_start(&r->verifier, claim); assert(verification);
++		assert(ir_verification_advance(verification, 1000000) ==
++			(mode == 2 ? IR_COMPUTE_BLOCKED : mode ? IR_COMPUTE_ERROR : IR_COMPUTE_DONE));
++		ir_verification_destroy(verification);
++	}
+ }
+ 
+ static const struct ir_term *literal(struct ir_runtime *r, const struct ir_term *rows)
+@@ -62,6 +116,7 @@
+ 	struct ir_sequent first = infer(&r, &e, input), alias = infer(&r, &e, input), other = infer(&r, &e, literal(&r, rows));
+ 	assert(first.kind == IR_VALUE_TYPE && first.classifier == ir_universe(&r.pi, "0"));
+ 	assert(ir_alpha_equal(first.subject, alias.subject) == 1 && ir_alpha_equal(first.subject, other.subject) == 0);
++	member_producers(&r, &e, first.subject, zero);
+ 	const struct ir_term *pack = ir_label(&r.scalars, IR_LABEL_CONSTRUCTOR, "pack", 4);
+ 	const struct ir_term *body = ir_pi_type(&r.pi, ir_universe(&r.pi, "0"), a,
+ 		ir_pi_type(&r.pi, ir_reference(borrowed, a), x, ref));
+--- a/src/ir_rewrite/runtime.c
++++ b/src/ir_rewrite/runtime.c
+@@ -37,7 +37,7 @@
+ 	/* This version commits to the native engine, pure equations and strategy.
+ 	 * Observable semantic changes require a version bump, not a hash shortcut. */
+ 	return policy && ir_language_register(&runtime->language, "native_verification_policy", policy) &&
+-		ir_checkpoints_init(&runtime->checkpoints, &runtime->verifier, &runtime->scalars, policy, 72);
++		ir_checkpoints_init(&runtime->checkpoints, &runtime->verifier, &runtime->scalars, policy, 73);
+ }
+ 
+ int ir_runtime_destroy(struct ir_runtime *runtime)
+--- a/src/ir_rewrite/compile.c
++++ b/src/ir_rewrite/compile.c
+@@ -189,7 +189,7 @@
+ int ir_compiler_profile(struct ir_compiler *c, struct ir_checkpoints *checkpoints)
+ {
+ 	if (checkpoints->active || checkpoints->verifier != c->source->inferred->verifier || checkpoints->verifier->active) return 0;
+-	checkpoints->policy = c->policy; checkpoints->version = 74; checkpoints->freshness = &c->freshness; return 1;
++	checkpoints->policy = c->policy; checkpoints->version = 75; checkpoints->freshness = &c->freshness; return 1;
+ }
+ 
+ const struct ir_term *ir_compile_request(struct ir_compiler *c, const struct ir_module *input, struct ir_diagnostic *diagnostic)

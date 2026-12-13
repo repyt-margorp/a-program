@@ -1,0 +1,100 @@
+--- a/src/prototype/descriptor_subject/import_references/source_main.c
++++ b/src/prototype/descriptor_subject/import_references/source_main.c
+@@ -1,3 +1,4 @@
++#include "artifact.h"
+ #include "runtime.h"
+ #include "compile.h"
+ #include "module_cli.h"
+@@ -9,10 +10,36 @@
+ struct compiler_client {
+ 	struct ir_compiler *compiler;
+ 	struct ir_checkpoints *checkpoints;
+-	uint64_t validation, work, validation_steps, work_steps;
++	uint64_t validation, work, validation_steps, work_steps, checkpoint_interval;
++	const char *checkpoint_path;
+ 	enum ir_resume_status status;
+ 	int bounded, fresh, resumed;
+ };
++
++static int save_pending(struct ir_resume *resume, const struct ir_module *input,
++	struct ir_module *output, const char *name)
++{
++	const struct ir_term *snapshot = ir_resume_snapshot(resume);
++	struct ir_module saved; ir_module_init(&saved, output->pi); saved.artifact = 1;
++	int result = snapshot && ir_module_emit(&saved, NULL, IR_DEFINITION, name, snapshot, NULL) &&
++		ir_source_view_copy(&saved.source, &input->source);
++	if (result) { ir_module_destroy(output); *output = saved; }
++	else ir_module_destroy(&saved);
++	return result;
++}
++
++static int publish_checkpoint(struct compiler_client *client, struct ir_resume *resume,
++	const struct ir_module *input, const char *name, struct ir_diagnostic *diagnostic)
++{
++	struct ir_module saved; ir_module_init(&saved, input->pi);
++	int result = save_pending(resume, input, &saved, name) &&
++		ir_artifact_save(client->checkpoint_path, &saved, diagnostic);
++	ir_module_destroy(&saved);
++	if (result) fprintf(stderr, "checkpoint: validation=%" PRIu64 " work=%" PRIu64 "; artifact saved\n",
++		client->validation_steps, client->work_steps);
++	else if (!diagnostic->message) diagnostic->message = "checkpoint publication failed";
++	return result;
++}
+ 
+ static int compile(void *state, const struct ir_module *input, struct ir_module *output, struct ir_diagnostic *diagnostic)
+ {
+@@ -47,23 +74,26 @@
+ 	if (!candidate || client->fresh) candidate = ir_checkpoint_new(client->checkpoints, certificate);
+ 	struct ir_resume *resume = candidate ? ir_resume_start_bound(client->checkpoints, candidate, certificate) : NULL;
+ 	if (!resume) { diagnostic->message = "compilation continuation allocation failure"; return 0; }
+-	client->status = ir_resume_advance(resume, client->validation, client->work);
+-	client->validation_steps = ir_resume_validation_steps(resume); client->work_steps = ir_resume_work_steps(resume);
+ 	int result = 0;
++	for (;;) {
++		uint64_t budget = client->work - client->work_steps;
++		if (client->checkpoint_interval && budget > client->checkpoint_interval)
++			budget = client->checkpoint_interval;
++		client->status = ir_resume_advance(resume, client->validation - client->validation_steps, budget);
++		client->validation_steps = ir_resume_validation_steps(resume);
++		client->work_steps = ir_resume_work_steps(resume);
++		if (!client->checkpoint_interval || client->status != IR_RESUME_PENDING ||
++			client->work_steps == client->work) break;
++		if (!publish_checkpoint(client, resume, input, name, diagnostic)) goto done;
++		if (client->validation_steps == client->validation) break;
++	}
+ 	if (client->status == IR_RESUME_REJECTED || client->status == IR_RESUME_FAULT) {
+ 		diagnostic->message = ir_resume_diagnostic(resume); goto done;
+ 	}
+ 	if (client->status == IR_RESUME_SUCCEEDED) {
+ 		struct ir_sequent sequent;
+ 		result = ir_resume_result(resume, &sequent) && ir_compile_output(compiler, &sequent, &input->source, output, diagnostic);
+-	} else {
+-		const struct ir_term *snapshot = ir_resume_snapshot(resume);
+-		struct ir_module saved; ir_module_init(&saved, output->pi); saved.artifact = 1;
+-		if (snapshot && ir_module_emit(&saved, NULL, IR_DEFINITION, name, snapshot, NULL) && ir_source_view_copy(&saved.source, &input->source)) {
+-			ir_module_destroy(output); *output = saved; saved = (struct ir_module){0}; result = 1;
+-		}
+-		ir_module_destroy(&saved);
+-	}
++	} else result = save_pending(resume, input, output, name);
+ done:
+ 	ir_resume_destroy(resume); return result;
+ }
+@@ -75,9 +105,16 @@
+ 	while (argc > 1) {
+ 		if (!strcmp(argv[1], "--fuel")) {
+ 			if (argc < 4 || !ir_u64_parse(argv[2], strlen(argv[2]), &client.validation) || !ir_u64_parse(argv[3], strlen(argv[3]), &client.work)) {
+-				fprintf(stderr, "usage: %s [--fuel validation work] [--fresh] [--imports provider.p-or-a] input.p-or-a output.a\n", program); return 1;
++				fprintf(stderr, "usage: %s [--fuel validation work] [--save-every work checkpoint.a] [--fresh] [--imports provider.p-or-a] input.p-or-a output.a\n", program); return 1;
+ 			}
+ 			client.bounded = 1; argv += 3; argc -= 3;
++		} else if (!strcmp(argv[1], "--save-every")) {
++			if (argc < 4 || !ir_u64_parse(argv[2], strlen(argv[2]), &client.checkpoint_interval) ||
++				!client.checkpoint_interval) {
++				fprintf(stderr, "--save-every requires a positive work interval and a checkpoint path\n");
++				return 1;
++			}
++			client.checkpoint_path = argv[3]; client.bounded = 1; argv += 3; argc -= 3;
+ 		} else if (!strcmp(argv[1], "--fresh")) { client.fresh = client.bounded = 1; ++argv; --argc; }
+ 		else break;
+ 	}

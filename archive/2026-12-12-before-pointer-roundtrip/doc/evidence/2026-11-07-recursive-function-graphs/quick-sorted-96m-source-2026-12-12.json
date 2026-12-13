@@ -1,0 +1,453 @@
+{
+  "date": "2026-12-12 JST",
+  "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+  "source_checkpoint": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "scope": "Continue the exact theorem-only request and publish intermediate checkpoints on one verification handle",
+    "status": "pending",
+    "previous_report": "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-24000000.json",
+    "previous_process": 87098,
+    "index_continuation_qualification": "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab",
+    "inputs": {
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/through-quick-sorted.p": "b96fc38b160efea1a4c75724a755f37584b652502cf9d5dee382b6bdda064c25",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261121/prefix.a": "0559ae2203cc6226932b42fbed7aae651d0c4591b4c49044a5a901d0589c8990",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/ir-compile-checkpoints": "3ca796434e77fb553104072949de5e5d85079760f98cb88353610b3e8ebddd78",
+      "/home/repyt/workspace/a-program/build/compiler/ir-cert": "ac3172769332c43c400f8165fa63323561fd98e8d3ec30b923ad0790a5778392",
+      "/home/repyt/workspace/a-program/build/compiler/ir-tool": "c79228dfe4a24175a5079b6a456e4abc99a7bf1ebe56ccc4695a66cd395cadef",
+      "/home/repyt/workspace/a-program/src/prototype/quick_sorted_admission/source_boundary.py": "440f187d3674af3e442d3632dacb8b4a11c53b90d537599a7b6f779d9752f086"
+    },
+    "commands": [
+      {
+        "label": "frontier",
+        "pid": 119989,
+        "command": [
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/pending-profile",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-24000000.a",
+          "0"
+        ],
+        "exit_code": 0,
+        "seconds": 5.59,
+        "log_tail": "DIAGNOSTIC ONLY: unvalidated residual; no artifact or proof publication. Loaded in 5.426s; graph=18844377; prefix=24000000\nstage=compile_synth_v1 pending=none work=elaboration_assert_right_v1 admitted_rows=159\n{\"scope\":\"unvalidated diagnostic only; no published evidence\",\"initial_stage\":\"compile_synth_v1\",\"pending_statement\":\"\",\"pending_work\":\"elaboration_assert_right_v1\",\"admitted_rows\":159,\"steps\":0,\"action\":1,\"seconds\":0.000000,\"graph_terms\":18844377,\"owner_calls\":0,\"repeated_operands\":0,\"measures\":{\"alpha_comparisons\":{\"calls\":0,\"seconds\":0.000000},\"substitution\":{\"calls\":0,\"seconds\":0.000000},\"proof_find\":{\"calls\":0,\"seconds\":0.000000},\"pi_codomain\":{\"calls\":0,\"seconds\":0.000000},\"external_schema_requests\":{\"calls\":0,\"seconds\":0.000000}},\"external_schema_repeated_exact_requests\":0,\"native_work_valid\":false,\"native_work_remaining\":0,\"operations\":[]}\n"
+      },
+      {
+        "label": "compile",
+        "pid": 120013,
+        "command": [
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/ir-compile-checkpoints",
+          "--save-every",
+          "8000000",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/periodic-reused-index-source/latest.a",
+          "--fuel",
+          "24000128",
+          "72000000",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-24000000.a",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/periodic-reused-index-source/source-96000000.a"
+        ],
+        "exit_code": 0,
+        "seconds": 5589.0,
+        "log_tail": "checkpoint: validation=24000003 work=8000000; artifact saved\ncheckpoint: validation=24000004 work=16000000; artifact saved\ncheckpoint: validation=24000005 work=24000000; artifact saved\ncheckpoint: validation=24000006 work=32000000; artifact saved\ncheckpoint: validation=24000007 work=40000000; artifact saved\ncheckpoint: validation=24000008 work=48000000; artifact saved\ncheckpoint: validation=24000009 work=56000000; artifact saved\ncheckpoint: validation=24000010 work=64000000; artifact saved\ncompilation IR: 1 statements saved\npending: validation=24000011 work=72000000; artifact saved\n"
+      }
+    ],
+    "started_at": "2026-12-11T16:59:08.373130+00:00",
+    "previous_status": "pending",
+    "source_seed_sha256": "aec7d924a45cd048f47381b2de7ddc62f9d1d0e2538c8d8eca19aa0962cb2937",
+    "frontier_description_status": 0,
+    "validation_steps": 24000011,
+    "new_work_steps": 72000000,
+    "cumulative_source_steps": 96000000,
+    "artifact_sha256": "d4655145bbfd1eb37696b77628a7ca8b00c3f452a349c488d9720a9ca1eba433",
+    "artifact_bytes": 1380934198,
+    "last_periodic_checkpoint": "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/periodic-reused-index-source/latest.a",
+    "last_periodic_checkpoint_sha256": "cafe7f5ff3b6b3b2d3565737f2d521c80c4cd70e6bff92d1c61c51ab9f84f7b4"
+  },
+  "frontier": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "source_sha256": "d4655145bbfd1eb37696b77628a7ca8b00c3f452a349c488d9720a9ca1eba433",
+    "probe_sha256": "4a0c9e02185b9e62dc82f0b03f45b83cfda193387732bf097438c3da74f33fbf",
+    "seconds": 18.87,
+    "peak_rss_kib": 9579380,
+    "frontier": {
+      "scope": "unvalidated diagnostic only; no published evidence",
+      "initial_stage": "compile_admit_v1",
+      "pending_statement": "",
+      "pending_work": "inferred_v1",
+      "admitted_rows": 164,
+      "steps": 0,
+      "action": 1,
+      "seconds": 0.0,
+      "graph_terms": 57533026,
+      "owner_calls": 0,
+      "repeated_operands": 0,
+      "measures": {
+        "alpha_comparisons": {
+          "calls": 0,
+          "seconds": 0.0
+        },
+        "substitution": {
+          "calls": 0,
+          "seconds": 0.0
+        },
+        "proof_find": {
+          "calls": 0,
+          "seconds": 0.0
+        },
+        "pi_codomain": {
+          "calls": 0,
+          "seconds": 0.0
+        },
+        "external_schema_requests": {
+          "calls": 0,
+          "seconds": 0.0
+        }
+      },
+      "external_schema_repeated_exact_requests": 0,
+      "native_work_valid": false,
+      "native_work_remaining": 0,
+      "operations": []
+    },
+    "scope": "Inert stage inspection of the exact theorem-only source checkpoint. No proof admission."
+  },
+  "admitted_new_rows_from_predecessor": [
+    "quick_all definition",
+    "quick_all assertion",
+    "to_upper",
+    "to_lower",
+    "join_sorted",
+    "quick_sorted definition"
+  ],
+  "next_row": "Native admission of the authored quick_sorted assertion",
+  "independent_quick_all": {
+    "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+    "scope": "Independent Native checking of the stored completed definition prefix, before the authored quick_all assertion",
+    "started_at": "2026-12-11T17:10:11.214471+00:00",
+    "status": "verified prefix",
+    "inputs": {
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-24000000.a": "aec7d924a45cd048f47381b2de7ddc62f9d1d0e2538c8d8eca19aa0962cb2937",
+      "/home/repyt/workspace/a-program/build/compiler/ir-cert": "ac3172769332c43c400f8165fa63323561fd98e8d3ec30b923ad0790a5778392",
+      "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/extract.mk": "143757a8872e5383d7d5493f1b65f66c9c6f38b344e351c62615e4bd05972d8b",
+      "/home/repyt/workspace/a-program/src/prototype/ir_rewrite_probe/prefix_export.c": "91dd911cf72b9e63b558daa7aa5a17816ccd00e85af51677ac7294c65a3f9cfe"
+    },
+    "commands": [
+      {
+        "label": "build",
+        "command": [
+          "make",
+          "--no-print-directory",
+          "-f",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/extract.mk",
+          "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/prefix-export"
+        ],
+        "pid": 120279,
+        "exit_code": 0,
+        "seconds": 7.08,
+        "max_rss_kib": 45740,
+        "log_tail": "piler/elaboration_match_family.c /home/repyt/workspace/a-program/src/compiler/elaboration_match_check.c /home/repyt/workspace/a-program/src/compiler/elaborator.c /home/repyt/workspace/a-program/src/prototype/constructor_index_refinement/elaboration_match.c /home/repyt/workspace/a-program/src/prototype/constructor_index_refinement/elaboration_match_hint.c /home/repyt/workspace/a-program/src/prototype/constructor_index_refinement/self_dependent/elaboration_match_refine.c /home/repyt/workspace/a-program/src/prototype/constructor_index_refinement/self_dependent/elaboration_match_index.c /home/repyt/workspace/a-program/src/prototype/descriptor_subject/import_references/compile.c /home/repyt/workspace/a-program/src/compiler/cbpv.c /home/repyt/workspace/a-program/src/compiler/module_cli.c /home/repyt/workspace/a-program/src/prototype/ir_rewrite_probe/prefix_export.c -o /home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/prefix-export\n"
+      },
+      {
+        "label": "extract",
+        "command": [
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/prefix-export",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/bounded-source/source-24000000.a",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/quick-all.a"
+        ],
+        "pid": 120445,
+        "exit_code": 0,
+        "seconds": 12.75,
+        "max_rss_kib": 4914264,
+        "log_tail": "untrusted stored prefix: 159 source rows; no compilation completion claimed\nuntrusted stored prefix: 135 statements saved\n"
+      },
+      {
+        "label": "check",
+        "command": [
+          "/home/repyt/workspace/a-program/build/compiler/ir-cert",
+          "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/quick-all-prefix-24m/quick-all.a",
+          "quick_all"
+        ],
+        "pid": 120498,
+        "exit_code": 0,
+        "seconds": 818.06,
+        "max_rss_kib": 9145444,
+        "log_tail": "verified certificate quick_all (8687860 transitions; empty context; all certificate obligations checked)\n"
+      }
+    ],
+    "exporter_sha256": "27726b541396f3673b35fd8574f7fdcc06bb3639e8373c1dea23baf9f810521d",
+    "prefix_sha256": "bbd2e5a605c41b0dce5cd73a27c086fa254b93f508435629b53b199234f6a7ad"
+  },
+  "default_suite": {
+    "baseline_overlay": {
+      "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+      "scope": "Default accepted compiler sources with only term-index reuse applied in a private copy",
+      "started_at": "2026-12-11T17:13:35.723312+00:00",
+      "status": "failed",
+      "command": [
+        "make",
+        "--no-print-directory",
+        "-Otarget",
+        "-j4",
+        "-f",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-default-suite/overlay/src/compiler/Makefile",
+        "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-default-suite/o2",
+        "REPO=/home/repyt/workspace/a-program",
+        "all",
+        "check"
+      ],
+      "patch_sha256": "04c5568ef4963cc4718691c7c7fbcb255c60fc726cdea1b28e1a5a2ff993041e",
+      "changed": [
+        "core.c"
+      ],
+      "file_count": 354,
+      "source_manifest_sha256": "2e900b2f6204bb31d2c720473548709f70186ae5847725869c818c252669251d",
+      "pid": 121103,
+      "exit_code": 2,
+      "seconds": 165.06,
+      "binary_sha256": {
+        "ir-compile": "7e9042c36202cd4774ba7165ffe60d1793607130ae85e7e50d14f24fa4a592a8",
+        "ir-solve": "4606135c1cf7d79877cfcc3e558bd887592f4dd4fc7d29dce1e1607c0839c02d",
+        "ir-cert": "3b49a07d1cf9b594e20b415453395bd5d62e879fd4653f572159404bceb838f8",
+        "ir-tool": "a4446378051b31a766069289f68fd82b38cc7431732354bad5fcdc46ee502ba5"
+      }
+    },
+    "corrected_run": {
+      "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+      "status": "passed",
+      "first_run": "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-default-suite/result.json",
+      "initial_failure": "Test overlay lacked repository examples resolved from the test path.",
+      "patch_sha256": "04c5568ef4963cc4718691c7c7fbcb255c60fc726cdea1b28e1a5a2ff993041e",
+      "source_manifest_sha256": "2e900b2f6204bb31d2c720473548709f70186ae5847725869c818c252669251d",
+      "example_files": 42,
+      "examples_manifest_sha256": "e0483d3f2f5d24c6d57e90775f5f36471f8fc99a6420d75131c8323bcebcb83b",
+      "command": [
+        "make",
+        "--no-print-directory",
+        "-Otarget",
+        "-j4",
+        "-f",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-default-suite/overlay/src/compiler/Makefile",
+        "BUILD=/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-default-suite/o2",
+        "REPO=/home/repyt/workspace/a-program",
+        "all",
+        "check"
+      ],
+      "started_at": "2026-12-11T17:16:31.248940+00:00",
+      "prior_exit_code": 2,
+      "pid": 124292,
+      "exit_code": 0,
+      "seconds": 548.81,
+      "binary_sha256": {
+        "ir-compile": "7e9042c36202cd4774ba7165ffe60d1793607130ae85e7e50d14f24fa4a592a8",
+        "ir-solve": "4606135c1cf7d79877cfcc3e558bd887592f4dd4fc7d29dce1e1607c0839c02d",
+        "ir-cert": "3b49a07d1cf9b594e20b415453395bd5d62e879fd4653f572159404bceb838f8",
+        "ir-tool": "a4446378051b31a766069289f68fd82b38cc7431732354bad5fcdc46ee502ba5"
+      }
+    },
+    "targets": {
+      "targets": [
+        "check-definition-guidance",
+        "check-expected-checking",
+        "check-expected-checking-builders",
+        "check-function-recursion",
+        "check-source-forms",
+        "check-indexed-projection",
+        "check-indexed-projection-builders",
+        "check-result-hints",
+        "check-result-hint-builders",
+        "check-context-refinement",
+        "check-context-refinement-builders",
+        "check-acc-list-copy",
+        "check-acc-accessibility",
+        "check-quicksort-helpers",
+        "check-quicksort-original",
+        "check-private-protocols",
+        "check-quicksort-explicit",
+        "check-datatype-equality-cli",
+        "check-proof-find",
+        "check-canonical-source",
+        "check-canonical-unit",
+        "check-canonical-unit-cli",
+        "check-quoted-identity-cli",
+        "check-quoted-identity",
+        "check-equality-compilation",
+        "check-hott-family-values",
+        "check-induction-indexed",
+        "check-induction-indexed-cli",
+        "check-prefix-recovery",
+        "check-pattern",
+        "check-application-recovery",
+        "check-indexed-declarations",
+        "check-datatype-indexed",
+        "check-datatype-indexed-cli",
+        "check-datatype-signature-cli",
+        "check-datatype-signature",
+        "check-datatype-action",
+        "check-constructor-action",
+        "check-match",
+        "check-declaration-context",
+        "check-declarations",
+        "check-core",
+        "check-module",
+        "check-compute",
+        "check-frontend",
+        "check-dimension",
+        "check-cbpv",
+        "check-reference",
+        "check-hott",
+        "check-verify",
+        "check-cert",
+        "check-source",
+        "check-source-cli",
+        "check-conversion",
+        "check-hott-verify",
+        "check-context-map",
+        "check-hott-boundary",
+        "check-pi-family",
+        "check-statements",
+        "check-owner-contracts",
+        "check-pi-action",
+        "check-source-action",
+        "check-checkpoint",
+        "check-solve",
+        "check-memory",
+        "check-allocation-cli",
+        "check-compilation",
+        "check-quotation",
+        "check-returning",
+        "check-rewrite",
+        "check-confirmation",
+        "check-generation",
+        "check-natural",
+        "check-datatype",
+        "check-datatype-cli",
+        "check-datatype-elaboration",
+        "check-datatype-elaboration-cli",
+        "check-constructors",
+        "check-constructors-cli",
+        "check-induction",
+        "check-induction-native",
+        "check-induction-native-cli",
+        "check-elaboration-native",
+        "check-verify-index",
+        "check-artifact",
+        "check-structured-artifact",
+        "check-source-view",
+        "check-source-readback",
+        "check-freshness",
+        "check-collection",
+        "check-observation",
+        "check-function-graph",
+        "check-function-graph-cli",
+        "check-function-graph-values-cli",
+        "check-function-graph-recursion-cli",
+        "check-relation-description",
+        "check-proposal-metadata",
+        "check-abstraction",
+        "check-scoped-recipe",
+        "check-scoped-recipe-cli",
+        "check-relation-scoped",
+        "check-relation-scoped-cli",
+        "check-datatype-relation",
+        "check-datatype-relation-cli",
+        "check-relation-reflexivity",
+        "check-relation-reflexivity-cli",
+        "check-source-result",
+        "check-source-result-cli",
+        "check-schema-dependency",
+        "check-schema-dependency-cli",
+        "check-function-graph-boundaries",
+        "check-match-parameters"
+      ],
+      "count": 112
+    }
+  },
+  "round_trip_with_periodic_rebuild_smoke": {
+    "driver_sha256": "62306623d167ce5abdd9c2e41a7941f4e93c9c2579b825f941dac30eb967ebbe",
+    "result": {
+      "status": "passed",
+      "root": "main",
+      "inputs": {
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/ir-compile-checkpoints": "3ca796434e77fb553104072949de5e5d85079760f98cb88353610b3e8ebddd78",
+        "/home/repyt/workspace/a-program/build/compiler/ir-cert": "ac3172769332c43c400f8165fa63323561fd98e8d3ec30b923ad0790a5778392",
+        "/home/repyt/workspace/a-program/build/compiler/ir-tool": "c79228dfe4a24175a5079b6a456e4abc99a7bf1ebe56ccc4695a66cd395cadef",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.p": "41c3bee1ee8b89bb1644fdf5e3e306d7c5d41dc5ca76e03d3604432c79561f5c",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.a": "14d83c785689da073bdd28cbdbd40e3f18b5fc3e8ab38070b8980671fc814b98",
+        "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/provider.a": "6e6211041281823b5319d7ca68aeedf2c49127cc8f33e150227920f8d00473b0"
+      },
+      "commands": [
+        {
+          "label": "native",
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-cert",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.a",
+            "main"
+          ],
+          "pid": 303368,
+          "exit_code": 0
+        },
+        {
+          "label": "canonical-original",
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-tool",
+            "--source",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/provider.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/original-canonical.p"
+          ],
+          "pid": 303369,
+          "exit_code": 0
+        },
+        {
+          "label": "recover",
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-tool",
+            "--source",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/theorem.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/recovered.p"
+          ],
+          "pid": 303370,
+          "exit_code": 0
+        },
+        {
+          "label": "rebuild",
+          "command": [
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/term-index-reuse-ab/o2/ir-compile-checkpoints",
+            "--save-every",
+            "100",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/rebuild-checkpoint.a",
+            "--imports",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/boundary-smoke/source120/provider.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/recovered.p",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/rebuilt.a"
+          ],
+          "pid": 303371,
+          "exit_code": 0
+        },
+        {
+          "label": "rebuilt-native",
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-cert",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/rebuilt.a",
+            "main"
+          ],
+          "pid": 303372,
+          "exit_code": 0
+        },
+        {
+          "label": "reproject",
+          "command": [
+            "/home/repyt/workspace/a-program/build/compiler/ir-tool",
+            "--source",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/rebuilt.a",
+            "/home/repyt/workspace/a-program/build/prototype/structured-artifact-20261211/quick-sorted/from-96m/boundary-smoke/rebuilt.p"
+          ],
+          "pid": 303373,
+          "exit_code": 0
+        }
+      ],
+      "recovered_sha256": "e3c3290b381fb252567be666f5ea871288b4118237bb72d64e5ecaebcbeef441",
+      "rebuilt_sha256": "8db319b828b5046ed8c4d667aedb6c9435fa3728f666538e56f35f8cd065ba2f"
+    }
+  },
+  "source_continuation": "build/prototype/structured-artifact-20261211/quick-sorted/from-96m/result.json",
+  "independent_quick_sorted_prefix": "build/prototype/structured-artifact-20261211/quick-sorted/quick-sorted-prefix-96m/result.json"
+}

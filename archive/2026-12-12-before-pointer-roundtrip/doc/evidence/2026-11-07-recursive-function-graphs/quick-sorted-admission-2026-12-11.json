@@ -1,0 +1,98 @@
+{
+  "revision": "35638830ec6d51fe80b7708349afc3b652f538f8",
+  "scope": "Focused quick_sorted admission work. Matching native transition samples under instrumented checker builds; not a measurement of total source compilation.",
+  "saved_checkpoint_sha256": "14d7b07f996060d95dedcdc1f49418e8fb45b6c4030bc72ca62574239b2312f4",
+  "candidate_sha256": "3a86a791a1229bee46f5ab3815359852aa79538b9f48d49ff2ccf9fd7f2adeb7",
+  "inputs": {
+    "build/prototype/structured-artifact-20261121/sorted120-import-references.a": "14d7b07f996060d95dedcdc1f49418e8fb45b6c4030bc72ca62574239b2312f4",
+    "build/ir-rewrite/ir-cert": "b25ad7f47e56d362d94aa42e19f67603164c29b6dcd40c708d151e590df08e42",
+    "build/prototype/structured-artifact-20261121/import-references120-o2/ir-compile": "addfa68e20799057d7c4320e416be887c2ba47ec6e3546e2564186d3b2d71622",
+    "src/prototype/ir_rewrite_probe/pending_candidate.c": "7893403e40aaaa54bfda79e28bd0bc9b2f4ea6f494272c0c560ca6da89ed595d"
+  },
+  "trial_source_sha256": {
+    "src/prototype/quick_sorted_admission/verify.c": "b3ad37e85e197e3213360fd385ed9aa490b245655edcf1b53fd2e313cd69a735",
+    "src/prototype/quick_sorted_admission/Makefile": "f0633823bd23a19424a68ef5df4995d47328d7623a630f312c32182302564754",
+    "src/prototype/ir_rewrite_probe/cert_profile.c": "2ed1c8afe5befd518199a336a1a309aaf1c421dab1648892e2d7436d3afd0cbc",
+    "src/prototype/ir_rewrite_probe/cert_profile.mk": "0d6e719a2652778e8be272852f6364561c3accd070b1f601d9f6fa357e9cc76d"
+  },
+  "sample": {
+    "baseline": {
+      "log": "build/prototype/structured-artifact-20261211/quick-sorted/native-profile-large.log",
+      "native_steps": 1500000,
+      "seconds": 142.806054,
+      "repeated_exact_alpha_calls": 821404,
+      "repeated_exact_alpha_seconds": 109.681951,
+      "line": "native profile steps=1500000 status=0 seconds=142.806054 alpha_identical=669416/0.016549 alpha_first=70940/6.903734 alpha_repeated=821404/109.681951 pair_windows=2"
+    },
+    "claim_reuse": {
+      "log": "build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/profile-large.log",
+      "native_steps": 1500000,
+      "seconds": 41.143317,
+      "repeated_exact_alpha_calls": 563639,
+      "repeated_exact_alpha_seconds": 0.34694,
+      "line": "native profile steps=1500000 status=0 seconds=41.143317 alpha_identical=669416/0.017330 alpha_first=70940/10.244155 alpha_repeated=563639/0.346940 pair_windows=2"
+    },
+    "sample_speedup": 3.470941684162217
+  },
+  "qualification_sha256": {
+    "build/prototype/structured-artifact-20261211/quick-sorted/o2-checks/result.json": "321b2c624910e4e01ccee2175b75f40de68745459891ecc99c62c8f981fee1a6",
+    "build/prototype/structured-artifact-20261211/quick-sorted/san-checks/result.json": "074cefd2de863d05c669578323aedae19ce39e750cb0a35c203afca23ff71ce3",
+    "build/prototype/structured-artifact-20261211/quick-sorted/exact-replay/result.json": "eeed1d2e02c19afd8b4ff968ef30b6bb6f9b2e45c1ca9005c1c626c4ed22a0c6"
+  },
+  "plain_native_report": "build/prototype/structured-artifact-20261211/quick-sorted/initial.json",
+  "trial_native_report": "build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/result.json",
+  "source_gate_report": "build/prototype/structured-artifact-20261211/quick-sorted/theorem-gate.json",
+  "diagnostic_limits": [
+    "Raw checkpoint profiling deliberately stopped because it rebuilt the Native result index and was not a faithful cost model.",
+    "Unmodified independent checker and fresh scoped source gate run separately from the profiling builds."
+  ],
+  "patch": {
+    "path": "src/prototype/quick_sorted_admission/verify-claim-reuse.patch",
+    "sha256": "44abcc37042ea03ec661449bd13f3e2473fdd2e4cd0f99aa8852ace3377c8995",
+    "supersedes_review_copy": {
+      "path": "doc/evidence/2026-11-07-recursive-function-graphs/quick-sorted-admission-claim-reuse.patch",
+      "sha256": "62282c6ed0ba12b3c4bbda3376b4171a10657c5bd47acab9ff5da4d61075e363"
+    }
+  },
+  "trial_native_terminal": {
+    "report": "build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/result.json",
+    "report_sha256": "57a0c2171ad5b06a916b8d8ea8fb7a304d600f06954f713b594d7bdc682f3ab6",
+    "log": "build/prototype/structured-artifact-20261211/quick-sorted/claim-memo/profile-large.log",
+    "log_sha256": "ffac47dd9ec32c09c620ba42a44232f04b06afe7c863c5900de5eb538cf9d343",
+    "native_transitions": 13801743,
+    "empty_context": true,
+    "candidate_admitted_by_trial_native_checker": true,
+    "source_compilation_completed": false
+  },
+  "plain_native_terminal": {
+    "report": "build/prototype/structured-artifact-20261211/quick-sorted/initial.json",
+    "report_sha256": "3e00fbef3d3e24a03690017ea141906e03df06c06e46071e02380dd1768c318d",
+    "native_transitions": 13801743,
+    "seconds": 1265.602200071,
+    "empty_context": true,
+    "source_compilation_completed": false
+  },
+  "clean_build": {
+    "scope": "One canonical patch replaces the source-tree verifier copy and redundant evidence patch. Fresh O2 and SAN checks use the byte-identical generated verifier. The prior O2 compiler binary, which is running the theorem gate, is identical to the generated-overlay O2 compiler.",
+    "inputs": {
+      "src/prototype/quick_sorted_admission/Makefile": "ffdbe712ee24580867feea750298af9fd48b1eef94c9bbfb802e7e95023bde57",
+      "src/prototype/quick_sorted_admission/README.md": "f29f91d6649a0fefca8f5e6950c121dbdb0b0898b1ee2ef9a726f95373c267d5",
+      "src/prototype/quick_sorted_admission/verify-claim-reuse.patch": "44abcc37042ea03ec661449bd13f3e2473fdd2e4cd0f99aa8852ace3377c8995"
+    },
+    "configurations": {
+      "o2": {
+        "report": "build/prototype/structured-artifact-20261211/quick-sorted/overlay-o2/result.json",
+        "report_sha256": "db4c1b2b783d569e3da3d1708404b8dd36c6d8df055ed063144f4c3f22e93117",
+        "compiler_identical_to_previous_trial": true,
+        "generated_verify_sha256": "b3ad37e85e197e3213360fd385ed9aa490b245655edcf1b53fd2e313cd69a735"
+      },
+      "san": {
+        "report": "build/prototype/structured-artifact-20261211/quick-sorted/overlay-san/result.json",
+        "report_sha256": "b5489a0f310204584570c11c26f9e373862f75bbf9ba1c724f09ec8db5571f79",
+        "compiler_identical_to_previous_trial": false,
+        "generated_verify_sha256": "b3ad37e85e197e3213360fd385ed9aa490b245655edcf1b53fd2e313cd69a735"
+      }
+    }
+  },
+  "roundtrip_gate_report": "build/prototype/structured-artifact-20261211/quick-sorted/theorem-roundtrip.json"
+}
