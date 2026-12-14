@@ -5767,15 +5767,26 @@ const struct pg_evidence *pg_check_pi_codomain(struct pg_typing *typing,
 	return subject ? pi_codomain(typing, pi, argument, subject) : NULL;
 }
 
-struct pg_typed_query *pg_classifier_request(struct pg_typing *typing,
-	const struct pg_evidence *context, const struct pg_evidence *term)
+static struct pg_typed_query *classifier_request(struct pg_typing *typing,
+	const struct pg_evidence *context, const struct pg_evidence *term, const struct pg_evidence **ready)
 {
 	if (!context_proof(typing, context) || !pg_evidence_owned_by(term, typing)) return NULL;
 	if (pg_evidence_context(context) != pg_evidence_context(term)) return NULL;
 	if (pg_evidence_judgement(term) != PG_JUDGEMENT_VALUE &&
 		pg_evidence_judgement(term) != PG_JUDGEMENT_COMPUTATION) return NULL;
-	const void *inputs[] = {pg_evidence_subject(term), NULL};
+	const struct pg_occurrence *subject = pg_evidence_subject(term);
+	if (ready) {
+		*ready = pg_evidence_for_subject(typing, subject->type, NULL);
+		if (*ready) return NULL;
+	}
+	const void *inputs[] = {subject, NULL};
 	return pg_typed_query_request(typing, TYPED_CLASSIFIER, 0, inputs, NULL);
+}
+
+struct pg_typed_query *pg_classifier_request(struct pg_typing *typing,
+	const struct pg_evidence *context, const struct pg_evidence *term)
+{
+	return classifier_request(typing, context, term, NULL);
 }
 
 static int typed_classifier_step(struct pg_typed_query *work)
@@ -5784,8 +5795,12 @@ static int typed_classifier_step(struct pg_typed_query *work)
 	struct pg_typing *typing = pg_typed_query_typing(work);
 	const struct pg_occurrence *subject = typed_source(work);
 	uint64_t level;
-	if (subject->type) work->result = pg_prove_structural_subject(typing, subject->type);
-	else if (subject->judgement == PG_JUDGEMENT_VALUE &&
+	/* Interning pairs the retained type with this exact context and Core. */
+	if (subject->type) {
+		work->result = pg_prove_structural_subject(typing, subject->type);
+		return work->result ? 1 : -1;
+	}
+	if (subject->judgement == PG_JUDGEMENT_VALUE &&
 		pg_universe_level(subject->classifier, &level)) {
 		work->result = pg_prove_universe(typing,
 			conclusion_first(typing, PG_JUDGEMENT_CONTEXT, subject->context), level);
@@ -5826,7 +5841,9 @@ const struct pg_evidence *pg_prove_classifier(struct pg_typing *typing,
 	const struct pg_evidence *context,
 	const struct pg_evidence *term)
 {
-	struct pg_typed_query *work = pg_classifier_request(typing, context, term);
+	const struct pg_evidence *ready = NULL;
+	struct pg_typed_query *work = classifier_request(typing, context, term, &ready);
+	if (ready) return ready;
 	while (!pg_typed_query_advance(work, 1024)) {}
 	return pg_typed_query_result(work);
 }
