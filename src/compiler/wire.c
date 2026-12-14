@@ -18,7 +18,9 @@ int pg_wire_read_u64(FILE *file, uint64_t *value)
 {
 	unsigned char bytes[8];
 	if (fread(bytes, 1, 8, file) != 8) return -1;
-	*value = 0;
-	for (size_t i = 0; i < 8; ++i) *value |= (uint64_t)bytes[i] << (8 * i);
+	*value = (uint64_t)bytes[0] | (uint64_t)bytes[1] << 8
+		| (uint64_t)bytes[2] << 16 | (uint64_t)bytes[3] << 24
+		| (uint64_t)bytes[4] << 32 | (uint64_t)bytes[5] << 40
+		| (uint64_t)bytes[6] << 48 | (uint64_t)bytes[7] << 56;
 	return 0;
 }

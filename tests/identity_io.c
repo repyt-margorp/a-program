@@ -185,6 +185,19 @@ static void work_names(void)
 	assert(!pg_symmetry_work_resolve(pg_action_scope_operation.name));
 }
 
+static void wire_integer_reads(void)
+{
+	static const unsigned char bytes[] = {0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01};
+	FILE *file = tmpfile();
+	assert(file && fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes));
+	assert(fwrite(bytes, 1, sizeof(bytes) - 1, file) == sizeof(bytes) - 1);
+	rewind(file);
+	uint64_t value;
+	assert(!pg_wire_read_u64(file, &value) && value == UINT64_C(0x0123456789abcdef));
+	assert(pg_wire_read_u64(file, &value) == -1 && value == UINT64_C(0x0123456789abcdef));
+	assert(!fclose(file));
+}
+
 static FILE *truncate_scope_link(FILE *file)
 {
 	FILE *shortened = tmpfile();
@@ -3301,6 +3314,7 @@ int main(int argc, char **argv)
 	comparison_scope_owner();
 	machine_envelope();
 	work_names();
+	wire_integer_reads();
 	visit_forest();
 	shadow_forest();
 	scope_indexes();

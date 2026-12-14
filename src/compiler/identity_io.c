@@ -198,11 +198,9 @@ static int read_scope_header(FILE *file, const char expected[8], size_t limit, u
 		|| pg_wire_read_u64(file, amount) || pg_wire_read_u64(file, roots) || *amount > limit || *roots > limit;
 }
 
-static int read_scope_link(FILE *file, uint64_t limit, unsigned char *used, uint64_t *id)
+static int read_scope_link(FILE *file, uint64_t limit, uint64_t *id)
 {
-	if (pg_wire_read_u64(file, id) || *id > limit) return -1;
-	if (*id) used[*id - 1] = 1;
-	return 0;
+	return pg_wire_read_u64(file, id) || *id > limit;
 }
 
 int pg_scope_visits_write(FILE *file, size_t visit_count, struct scope_visit *const *visits,
@@ -266,12 +264,14 @@ int pg_scope_visits_read(FILE *file, struct pg_graph *arena, struct pg_graph *ou
 	unsigned char *used = pg_alloc(arena, (size_t)amount);
 	if (!nodes || !selected || !used) return -1;
 	for (size_t i = 0; i < root_count; ++i) {
-		if (read_scope_link(file, amount, used, &id)) return -1;
+		if (read_scope_link(file, amount, &id)) return -1;
 		selected[i] = id ? &nodes[id - 1] : NULL;
+		if (id) used[id - 1] = 1;
 	}
 	for (size_t i = 0; i < amount; ++i) {
-		if (read_scope_link(file, i, used, &id)) return -1;
+		if (read_scope_link(file, i, &id)) return -1;
 		nodes[i].next = id ? &nodes[id - 1] : NULL;
+		if (id) used[id - 1] = 1;
 	}
 	if (memchr(used, 0, (size_t)amount)) return -1;
 	size_t n, total, kept;
@@ -356,12 +356,14 @@ int pg_scope_shadows_read(FILE *file, struct pg_graph *arena, struct pg_graph *o
 	unsigned char *used = pg_alloc(arena, (size_t)amount);
 	if (!nodes || !selected || !used) return -1;
 	for (size_t i = 0; i < root_count; ++i) {
-		if (read_scope_link(file, amount, used, &id)) return -1;
+		if (read_scope_link(file, amount, &id)) return -1;
 		selected[i] = id ? &nodes[id - 1] : NULL;
+		if (id) used[id - 1] = 1;
 	}
 	for (size_t i = 0; i < amount; ++i) {
-		if (read_scope_link(file, i, used, &id)) return -1;
+		if (read_scope_link(file, i, &id)) return -1;
 		nodes[i].parent = id ? &nodes[id - 1] : NULL;
+		if (id) used[id - 1] = 1;
 	}
 	if (memchr(used, 0, (size_t)amount)) return -1;
 	size_t total, kept;
