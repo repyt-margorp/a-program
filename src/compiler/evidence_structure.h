@@ -9,6 +9,9 @@
 size_t pg_function_proof_inputs(const struct pg_evidence *, const struct pg_occurrence **);
 size_t pg_cbpv_proof_inputs(const struct pg_evidence *, const struct pg_occurrence **);
 size_t pg_identity_proof_inputs(const struct pg_evidence *, const struct pg_occurrence **);
+/* Read the existing receipt of an exact application child in its parent's context. */
+const struct pg_evidence *pg_application_input(const struct pg_typing *typing,
+	const struct pg_occurrence *source, size_t index);
 const struct pg_evidence *pg_identity_export_input(const struct pg_typing *typing,
 	const struct pg_evidence *proof, size_t index, const struct pg_evidence *input);
 

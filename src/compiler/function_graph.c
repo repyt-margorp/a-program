@@ -1,5 +1,6 @@
 #include "function_graph_internal.h"
 #include "computation.h"
+#include "evidence_structure.h"
 
 #include <stdlib.h>
 
@@ -162,6 +163,10 @@ static int structural_computation_view(struct pg_function_graph_state *s,
 	}
 	const struct pg_evidence *children[2] = {NULL, NULL};
 	for (size_t i = 0; i < count; ++i) {
+		if (*rule == PG_APP_ELIM) {
+			children[i] = pg_application_input(s->typing, subject, i);
+			if (children[i]) continue;
+		}
 		struct pg_typed_query *input = pg_typed_input_request(s->typing, proof, i);
 		if (await_view(s, input)) return 1;
 		children[i] = pg_typed_query_result(input);

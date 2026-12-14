@@ -242,6 +242,11 @@
   typed query can reuse a checked child without an occurrence-input request.
 - The promoted direct path passes Generic Sorted, the QuickSort result
   theorem, execution, source round trip, Core and typed-structure tests.
+- Consumer follow-up, relative to `59740584`. The function graph planner
+  reads the checked input before requesting a typed query. The same suites
+  pass. Generic Sorted finishes in 601,635 Solve steps on both builds and
+  produces identical artifacts in both save modes. The wall medians in six
+  paired O2 runs were 1.8372 s and 1.8354 s.
 
 ### Assessment
 
@@ -253,7 +258,8 @@
 ### Plan
 
 - [x] Promote and verify direct application operand selection.
-- [ ] Avoid creating a typed request for direct reads at eligible consumers.
+- [x] Avoid creating a typed request for direct reads in the function graph
+  planner.
 - [ ] Remove source forwarding work for already available Core, where the
   same structural result and acceptance boundary can be preserved.
 - Compare the original Generic Sorted theorem, QuickSort execution and

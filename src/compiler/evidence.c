@@ -4205,6 +4205,17 @@ static int typed_field_step(struct pg_typed_query *work)
 	return local->value ? 1 : -1;
 }
 
+const struct pg_evidence *pg_application_input(const struct pg_typing *typing,
+	const struct pg_occurrence *source, size_t index)
+{
+	if (!source || source->origin || source->core->kind != PG_APPLICATION ||
+		source->operand_count != 2 || index >= 2) return NULL;
+	if (source->core->as.application.function != source->operands[0]->core ||
+		source->core->as.application.argument != source->operands[1]->core) return NULL;
+	const struct pg_occurrence *operand = source->operands[index];
+	return operand->context == source->context ? pg_evidence_for_subject(typing, operand, NULL) : NULL;
+}
+
 static int typed_input_step(struct pg_typed_query *work)
 {
 	struct typed_input_query *local = pg_typed_query_state(work);
@@ -4227,18 +4238,11 @@ static int typed_input_step(struct pg_typed_query *work)
 		return local->input ? 0 : -1;
 	}
 	if (!work->dependency) {
-		/* A direct application already links its two checked Core children. */
-		if (!local->input && !source->origin && source->core->kind == PG_APPLICATION &&
-			source->operand_count == 2 && work->ordinal < 2 &&
-			source->core->as.application.function == source->operands[0]->core &&
-			source->core->as.application.argument == source->operands[1]->core) {
-			const struct pg_occurrence *operand = source->operands[work->ordinal];
-			if (operand->context == source->context) {
-				work->result = pg_evidence_for_subject(typing, operand, NULL);
-				if (work->result) return 1;
-			}
+		if (!local->input) {
+			work->result = pg_application_input(typing, source, work->ordinal);
+			if (work->result) return 1;
+			local->input = pg_occurrence_input_request(typing, source, work->ordinal);
 		}
-		if (!local->input) local->input = pg_occurrence_input_request(typing, source, work->ordinal);
 		enum pg_occurrence_input_status status = pg_occurrence_input_advance(local->input, 1);
 		if (status == PG_INPUT_PENDING) return 0;
 		if (status == PG_INPUT_ERROR) return -1;
