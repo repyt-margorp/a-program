@@ -175,10 +175,11 @@ static void owner_work_storage(struct pg_typing *typing)
 	pg_synthesis_advance(&synthesis, 64);
 	assert(synthesis.steps == 3 && synthesis.jobs.count == 3);
 	const void *combined[] = {&destroyed, jobs[0]};
-	assert(!pg_synthesis_work_find(&synthesis, &aligned, 2, combined));
-	struct pg_synthesis_job *pending = pg_synthesis_work_request(&synthesis, &aligned, 2, combined);
+	uint64_t hash;
+	assert(!pg_synthesis_work_find(&synthesis, &aligned, 2, combined, &hash));
+	struct pg_synthesis_job *pending = pg_synthesis_work_insert(&synthesis, &aligned, 2, combined, hash);
 	assert(pending == pg_synthesis_work_request(&synthesis, &aligned, 2, combined));
-	assert(pending == pg_synthesis_work_find(&synthesis, &aligned, 2, combined));
+	assert(pending == pg_synthesis_work_find(&synthesis, &aligned, 2, combined, NULL));
 	assert(pg_synthesis_status(pending) == PG_SYNTHESIS_PENDING);
 	/* Opaque untyped inputs isolate request ordering from source preparation.
 	 * An APP shape requests both children before waiting for either one. */
@@ -6095,7 +6096,7 @@ static void reindex_frontier_sharing(void)
 	assert(result == pg_synthesis_result(requests[1]) && result == pg_reindex_receipt(&typing, map, value));
 	assert(pg_evidence_premise(result, 0) == map && pg_evidence_premise(result, 1) == value);
 	const void *checked_key[] = {requests[0]->inputs[0], NULL, NULL, map, NULL, value, NULL};
-	assert(!pg_synthesis_work_find(&synthesis, pg_synthesis_work_role(requests[0]), 7, checked_key));
+	assert(!pg_synthesis_work_find(&synthesis, pg_synthesis_work_role(requests[0]), 7, checked_key, NULL));
 	jobs = synthesis.jobs.count; proofs = typing.proofs.count; terms = graph.terms.count;
 	uint64_t steps = synthesis.steps, action_steps = pg_occurrence_action_steps(action);
 	for (size_t i = 0; i < 2; ++i)

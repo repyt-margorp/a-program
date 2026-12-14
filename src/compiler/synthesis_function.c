@@ -245,7 +245,7 @@ struct pg_synthesis_job *pg_synthesis_family_contract(struct pg_synthesis *synth
 	if (!pg_synthesis_input_owned(synthesis, context)) return NULL;
 	if (!pg_synthesis_input_owned(synthesis, input)) return NULL;
 	const void *inputs[] = {context.checked, context.pending, input.checked, input.pending};
-	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, FAMILY_CONTRACT_JOB, 4, inputs);
+	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, FAMILY_CONTRACT_JOB, 4, inputs, NULL);
 	if (existing) return existing;
 	const struct pg_evidence *scope = pg_synthesis_input_result(context), *known = pg_synthesis_input_result(input);
 	if (scope && known) {
@@ -259,7 +259,7 @@ struct pg_synthesis_input pg_synthesis_family_function(struct pg_synthesis *synt
 {
 	if (!pg_synthesis_input_owned(synthesis, input)) return (struct pg_synthesis_input){0};
 	const void *inputs[] = {input.checked, input.pending};
-	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, FAMILY_FUNCTION_JOB, 2, inputs);
+	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, FAMILY_FUNCTION_JOB, 2, inputs, NULL);
 	if (existing) return (struct pg_synthesis_input){.pending = pg_synthesis_pending(existing)};
 	const struct pg_evidence *known = pg_synthesis_input_result(input);
 	if (known) {
@@ -439,7 +439,7 @@ struct pg_pending *pg_synthesis_classifier_in(struct pg_synthesis *synthesis,
 	if (!pg_synthesis_input_owned(synthesis, context)) return NULL;
 	if (!pg_synthesis_input_owned(synthesis, term)) return NULL;
 	const void *inputs[] = {context.checked, context.pending, term.checked, term.pending};
-	struct pg_synthesis_job *discovery = pg_synthesis_work_find(synthesis, CLASSIFIER_FORMATION_JOB, 4, inputs);
+	struct pg_synthesis_job *discovery = pg_synthesis_work_find(synthesis, CLASSIFIER_FORMATION_JOB, 4, inputs, NULL);
 	if (discovery) return pg_synthesis_pending(discovery);
 	const struct pg_evidence *c = pg_synthesis_input_result(context), *t = pg_synthesis_input_result(term);
 	if (c && t) {

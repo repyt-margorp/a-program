@@ -183,7 +183,7 @@ struct pg_pending *pg_synthesis_identity_formation(struct pg_synthesis *synthesi
 {
 	if (!pg_synthesis_input_owned(synthesis, producer)) return NULL;
 	const void *inputs[] = {producer.checked, producer.pending};
-	struct pg_synthesis_job *discovery = pg_synthesis_work_find(synthesis, FORMATION_JOB, 2, inputs);
+	struct pg_synthesis_job *discovery = pg_synthesis_work_find(synthesis, FORMATION_JOB, 2, inputs, NULL);
 	if (discovery) return pg_synthesis_pending(discovery);
 	const struct pg_evidence *proof = pg_synthesis_input_result(producer);
 	if (proof) {
@@ -235,7 +235,7 @@ struct pg_pending *pg_synthesis_identity_face(struct pg_synthesis *synthesis,
 	if (!pg_synthesis_input_owned(synthesis, formation)) return NULL;
 	if (formation.checked && !face_formation(synthesis, context, formation.checked)) return NULL;
 	const void *inputs[] = {context, formation.checked, formation.pending, face};
-	struct pg_synthesis_job *discovery = pg_synthesis_work_find(synthesis, FACE_JOB, 4, inputs);
+	struct pg_synthesis_job *discovery = pg_synthesis_work_find(synthesis, FACE_JOB, 4, inputs, NULL);
 	if (discovery) return pg_synthesis_pending(discovery);
 	const struct pg_evidence *proof = pg_synthesis_input_result(formation);
 	if (proof) {

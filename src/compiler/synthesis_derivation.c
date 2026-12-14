@@ -166,7 +166,7 @@ struct pg_synthesis_input pg_synthesis_reindex_input(struct pg_synthesis *synthe
 		if (result) {
 			const struct pg_derivation_input *header = rule_header(synthesis, &input, 0);
 			const void *key[] = {header, NULL, NULL, substitution.checked, NULL, proof.checked, NULL};
-			struct pg_synthesis_job *existing = header ? pg_synthesis_work_find(synthesis, DERIVATION_JOB, 7, key) : NULL;
+			struct pg_synthesis_job *existing = header ? pg_synthesis_work_find(synthesis, DERIVATION_JOB, 7, key, NULL) : NULL;
 			return existing ? (struct pg_synthesis_input){.pending = pg_synthesis_pending(existing)} : (struct pg_synthesis_input){.checked = result};
 		}
 	}

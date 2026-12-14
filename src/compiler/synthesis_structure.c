@@ -62,7 +62,7 @@ const struct pg_term *pg_synthesis_published_term(const struct pg_synthesis *syn
 	const struct pg_synthesis_work_class *role = pg_synthesis_plain_derivation(producer)
 		? TERM_STRUCTURE_JOB : source_structure;
 	const void *key[] = {NULL, pending};
-	struct pg_synthesis_job *snapshot = pg_synthesis_work_find(synthesis, role, 2, key);
+	struct pg_synthesis_job *snapshot = pg_synthesis_work_find(synthesis, role, 2, key, NULL);
 	if (snapshot) return pg_synthesis_type_structure_result((struct pg_synthesis_structure){.pending = snapshot});
 	const struct pg_evidence *proof = pg_synthesis_result(producer);
 	const struct pg_occurrence *subject = proof ? pg_evidence_subject(proof) : NULL;

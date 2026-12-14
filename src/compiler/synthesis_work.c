@@ -235,22 +235,17 @@ struct pg_synthesis_job *pg_synthesis_work_resolve(struct pg_synthesis *synthesi
 }
 
 struct pg_synthesis_job *pg_synthesis_work_find(const struct pg_synthesis *synthesis,
-	const struct pg_synthesis_work_class *role, size_t count, const void *const *inputs)
+	const struct pg_synthesis_work_class *role, size_t count, const void *const *inputs, uint64_t *hash)
 {
 	if (!synthesis || !role || (count && !inputs)) return NULL;
-	uint64_t hash;
-	return find_request(synthesis, role, count, inputs, request_operand, &hash);
+	uint64_t unused;
+	return find_request(synthesis, role, count, inputs, request_operand, hash ? hash : &unused);
 }
 
-struct pg_synthesis_job *pg_synthesis_work_request_key(struct pg_synthesis *synthesis,
+static struct pg_synthesis_job *insert_request(struct pg_synthesis *synthesis,
 	const struct pg_synthesis_work_class *role, size_t count, const void *key,
-	const void *(*operand)(const void *, size_t))
+	const void *(*operand)(const void *, size_t), uint64_t hash)
 {
-	if (!synthesis || !role || !role->advance || !operand) return NULL;
-	if (count > (SIZE_MAX - sizeof(struct pg_synthesis_job)) / sizeof(void *)) return NULL;
-	uint64_t hash;
-	struct pg_synthesis_job *existing = find_request(synthesis, role, count, key, operand, &hash);
-	if (existing) return existing;
 	size_t bytes = sizeof(struct pg_synthesis_job) + count * sizeof(void *);
 	if (role->size > SIZE_MAX - (_Alignof(struct pg_synthesis_job) - 1)) return NULL;
 	size_t offset = state_extent(role);
@@ -266,6 +261,23 @@ struct pg_synthesis_job *pg_synthesis_work_request_key(struct pg_synthesis *synt
 	if (role->start) role->start(synthesis, job);
 	else pg_synthesis_enqueue(synthesis, job);
 	return job;
+}
+
+struct pg_synthesis_job *pg_synthesis_work_insert(struct pg_synthesis *synthesis,
+	const struct pg_synthesis_work_class *role, size_t count, const void *const *inputs, uint64_t hash)
+{
+	return insert_request(synthesis, role, count, inputs, request_operand, hash);
+}
+
+struct pg_synthesis_job *pg_synthesis_work_request_key(struct pg_synthesis *synthesis,
+	const struct pg_synthesis_work_class *role, size_t count, const void *key,
+	const void *(*operand)(const void *, size_t))
+{
+	if (!synthesis || !role || !role->advance || !operand) return NULL;
+	if (count > (SIZE_MAX - sizeof(struct pg_synthesis_job)) / sizeof(void *)) return NULL;
+	uint64_t hash;
+	struct pg_synthesis_job *existing = find_request(synthesis, role, count, key, operand, &hash);
+	return existing ? existing : insert_request(synthesis, role, count, key, operand, hash);
 }
 
 struct pg_synthesis_job *pg_synthesis_work_request(struct pg_synthesis *synthesis,

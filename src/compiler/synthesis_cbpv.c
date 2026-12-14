@@ -381,7 +381,7 @@ struct pg_synthesis_input pg_synthesis_body(struct pg_synthesis *synthesis,
 	if (context.checked || context.pending)
 		if (!pg_synthesis_input_owned(synthesis, context)) return (struct pg_synthesis_input){0};
 	const void *inputs[] = {input.checked, input.pending, context.checked, context.pending};
-	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, BODY_JOB, 4, inputs);
+	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, BODY_JOB, 4, inputs, NULL);
 	if (existing) return (struct pg_synthesis_input){.pending = pg_synthesis_pending(existing)};
 	int ready = !context.checked && !context.pending;
 	if (!ready) ready = pg_synthesis_typed_input(synthesis,

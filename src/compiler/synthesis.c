@@ -1160,7 +1160,8 @@ struct pg_synthesis_structure pg_synthesis_structure_input(struct pg_synthesis *
 {
 	if (!pg_synthesis_input_owned(synthesis, input)) return (struct pg_synthesis_structure){0};
 	const void *key[] = {input.checked, input.pending};
-	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, role, 2, key);
+	uint64_t hash;
+	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, role, 2, key, &hash);
 	if (existing) return (struct pg_synthesis_structure){.pending = existing};
 	const struct pg_evidence *proof = pg_synthesis_input_result(input);
 	if (proof) {
@@ -1176,7 +1177,7 @@ struct pg_synthesis_structure pg_synthesis_structure_input(struct pg_synthesis *
 			if (core) return (struct pg_synthesis_structure){.term = core};
 		}
 	}
-	return (struct pg_synthesis_structure){.pending = pg_synthesis_work_request(synthesis, role, 2, key)};
+	return (struct pg_synthesis_structure){.pending = pg_synthesis_work_insert(synthesis, role, 2, key, hash)};
 }
 
 struct pg_synthesis_structure pg_synthesis_type_structure(struct pg_synthesis *synthesis,

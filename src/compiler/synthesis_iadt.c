@@ -31,7 +31,7 @@ struct pg_pending *pg_synthesis_inductive_instance(struct pg_synthesis *synthesi
 {
 	if (!pg_synthesis_input_owned(synthesis, type)) return NULL;
 	const void *inputs[] = {type.checked, type.pending};
-	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, INDUCTIVE_INSTANCE_JOB, 2, inputs);
+	struct pg_synthesis_job *existing = pg_synthesis_work_find(synthesis, INDUCTIVE_INSTANCE_JOB, 2, inputs, NULL);
 	if (existing) return pg_synthesis_pending(existing);
 	const struct pg_evidence *known = pg_synthesis_input_result(type);
 	if (known) { inputs[0] = known; inputs[1] = NULL; }

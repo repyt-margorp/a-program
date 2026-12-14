@@ -76,9 +76,13 @@ int pg_synthesis_await_pending(struct pg_synthesis *, struct pg_synthesis_job *,
 
 struct pg_synthesis_job *pg_synthesis_work_request(struct pg_synthesis *synthesis,
 	const struct pg_synthesis_work_class *kind, size_t count, const void *const *inputs);
-/* Inspect an existing exact request without allocating or scheduling work. */
+/* Inspect an existing request without allocating or scheduling work. Return
+ * the key hash when requested so a miss can proceed directly to insertion. */
 struct pg_synthesis_job *pg_synthesis_work_find(const struct pg_synthesis *,
-	const struct pg_synthesis_work_class *, size_t, const void *const *);
+	const struct pg_synthesis_work_class *, size_t, const void *const *, uint64_t *);
+/* Insert a validated key after a miss and intervening read-only inspection. */
+struct pg_synthesis_job *pg_synthesis_work_insert(struct pg_synthesis *,
+	const struct pg_synthesis_work_class *, size_t, const void *const *, uint64_t);
 /* Publish a lookup-only resolved key, or reuse its existing owner. No checking
  * or additional result state is created. Call after validating all operands. */
 struct pg_synthesis_job *pg_synthesis_work_resolve(struct pg_synthesis *, struct pg_synthesis_job *);

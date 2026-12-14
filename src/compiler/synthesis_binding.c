@@ -120,7 +120,7 @@ const struct pg_source_scope *pg_synthesis_scope_bind(struct pg_synthesis *synth
 	const void *inputs[] = {parent, binder, context.checked, context.pending, field};
 	/* Preserve existing validation keys; exact extension contracts already own
 	 * parent/Binder checking. Neither path changes pending lexical identity. */
-	struct pg_synthesis_job *checked = pg_synthesis_work_find(synthesis, SCOPE_CONTEXT_JOB, 5, inputs);
+	struct pg_synthesis_job *checked = pg_synthesis_work_find(synthesis, SCOPE_CONTEXT_JOB, 5, inputs, NULL);
 	if (checked || !binding_context(synthesis, parent, binder, context, field)) {
 		if (!checked && context.checked && pg_synthesis_scope_context(parent)) return NULL;
 		if (!checked) checked = pg_synthesis_work_request(synthesis, SCOPE_CONTEXT_JOB, 5, inputs);
