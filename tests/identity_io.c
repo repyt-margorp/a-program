@@ -185,6 +185,16 @@ static void work_names(void)
 	assert(!pg_symmetry_work_resolve(pg_action_scope_operation.name));
 }
 
+static FILE *truncate_scope_link(FILE *file)
+{
+	FILE *shortened = tmpfile();
+	unsigned char prefix[28];
+	rewind(file);
+	assert(shortened && fread(prefix, 1, sizeof(prefix), file) == sizeof(prefix));
+	assert(fwrite(prefix, 1, sizeof(prefix), shortened) == sizeof(prefix) && !fclose(file));
+	return shortened;
+}
+
 static void visit_forest(void)
 {
 	struct pg_graph graph, arena = {0};
@@ -237,11 +247,16 @@ static void visit_forest(void)
 		assert(pg_scope_indexes_restore(&work, 2, visits, 0, NULL) == -1);
 		assert(!work.seen.buckets && !work.sources.buckets);
 	}
-	for (size_t variant = 0; variant < 2; ++variant) {
+	for (size_t variant = 0; variant < 4; ++variant) {
 		FILE *file = tmpfile();
 		assert(file && !pg_scope_visits_write(file, 6, visits, 2, shadows, 3, owned, 1, &term, &codec, NULL));
-		assert(!fseek(file, variant ? 72 : 24, SEEK_SET));
-		assert(!pg_wire_write_u64(file, variant ? 1 : 5));
+		const long offsets[] = {24, 72, 32};
+		const uint64_t invalid[] = {5, 1, 0};
+		if (variant == 3) file = truncate_scope_link(file);
+		else {
+			assert(!fseek(file, offsets[variant], SEEK_SET));
+			assert(!pg_wire_write_u64(file, invalid[variant]));
+		}
 		rewind(file);
 		size_t n, m, count, kept;
 		struct action_scope *const *restored;
@@ -292,11 +307,16 @@ static void shadow_forest(void)
 		for (tail = shadows[0]; tail; tail = tail->parent) ++depth;
 		assert(depth == 2048);
 	}
-	for (size_t variant = 0; variant < 2; ++variant) {
+	for (size_t variant = 0; variant < 4; ++variant) {
 		FILE *file = tmpfile();
 		assert(file && !pg_scope_shadows_write(file, 5, shadows, 0, NULL, 1, &term, &codec, NULL));
-		assert(!fseek(file, variant ? 64 : 24, SEEK_SET));
-		assert(!pg_wire_write_u64(file, variant ? 1 : 2050));
+		const long offsets[] = {24, 64, 40};
+		const uint64_t invalid[] = {2050, 1, 0};
+		if (variant == 3) file = truncate_scope_link(file);
+		else {
+			assert(!fseek(file, offsets[variant], SEEK_SET));
+			assert(!pg_wire_write_u64(file, invalid[variant]));
+		}
 		rewind(file);
 		size_t count, n, kept;
 		struct action_scope *const *restored;
