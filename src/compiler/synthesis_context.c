@@ -15,7 +15,7 @@ static void substitution_completed(struct pg_synthesis *, struct pg_synthesis_jo
 static struct pg_synthesis_input substitution_output(const struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class SUBSTITUTION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct substitution_work), .advance = substitution_step,
 	.destroy = substitution_destroy, .completed = substitution_completed, .output = substitution_output}};
 

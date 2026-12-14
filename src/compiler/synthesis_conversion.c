@@ -34,21 +34,21 @@ static const void *normalization_resolved_input(const struct pg_synthesis_job *j
 }
 
 static const struct pg_synthesis_work_class CONVERSION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct conversion_work), .advance = conversion_step, .destroy = conversion_destroy}};
 static const struct pg_synthesis_work_class EXPECT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct expectation_work), .advance = expect_step, .resolved_input = resolved_input}};
 static const struct pg_synthesis_work_class NORMALIZATION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct normalization_work), .advance = normalization_step,
 	.resolved_input = normalization_resolved_input}};
 static const struct pg_synthesis_work_class NF_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct normalization_work), .advance = normalization_step,
 	.resolved_input = normalization_resolved_input}};
 static const struct pg_synthesis_work_class CLASSIFIER_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct classifier_work), .advance = classifier_step, .resolved_input = resolved_input}};
 
 struct pg_synthesis_input pg_synthesis_classifier_input(const struct pg_synthesis_job *job)

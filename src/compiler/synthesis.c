@@ -225,7 +225,7 @@ struct structure_work {
 	struct pg_synthesis_reduction normalizing;
 };
 #define STRUCTURE_WORK(name, advance_fn) static const struct pg_synthesis_work_class name[1] = {{ \
-	.pending = {&pg_synthesis_pending_ops}, \
+	.pending = PG_PENDING_SYNTHESIS, \
 	.size = sizeof(struct structure_work), .advance = advance_fn, .structure = structure_result}}
 STRUCTURE_WORK(TERM_STRUCTURE_JOB, term_structure_step);
 STRUCTURE_WORK(CLASSIFIER_STRUCTURE_JOB, classifier_structure_step);
@@ -254,22 +254,22 @@ struct graph_reference_work {
 	struct pg_function_source_cursor *function_source;
 };
 static const struct pg_synthesis_work_class SOURCE_MATCH[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct match_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct match_work),
 	.source_key = 1, .advance = match_step, .completed = source_match_completed,
 	.destroy = source_match_destroy}};
 static const struct pg_synthesis_work_class SOURCE_REFERENCE[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct reference_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct reference_work),
 	.source_key = 1, .start = source_reference_start, .advance = reference_step,
 	.project = source_reference_projection, .output = pg_synthesis_projected_output}};
 static const struct pg_synthesis_work_class SOURCE_MODULE[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct module_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct module_work),
 	.source_key = 1, .start = source_reference_start, .advance = definitions_step,
 	.project = source_module_projection, .output = pg_synthesis_projected_output}};
 static const struct pg_synthesis_work_class SOURCE_GRAPH_REFERENCE[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct graph_reference_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct graph_reference_work),
 	.source_key = 1, .advance = graph_reference_step, .output = graph_reference_output}};
 static const struct pg_synthesis_work_class SOURCE_UNSUPPORTED[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .source_key = 1, .advance = source_unsupported_step}};
+	.pending = PG_PENDING_SYNTHESIS, .source_key = 1, .advance = source_unsupported_step}};
 
 struct induction_branch_work {
 	struct pg_synthesis_job *fields, *body, *abstraction;
@@ -278,7 +278,7 @@ struct induction_branch_work {
 static void induction_branch_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_input induction_branch_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class INDUCTION_BRANCH_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct induction_branch_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct induction_branch_work),
 	.advance = induction_branch_step, .output = induction_branch_output}};
 
 static void definition_start(struct pg_synthesis *, struct pg_synthesis_job *);
@@ -286,10 +286,10 @@ static void definition_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static void definition_scope_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static void definition_scope_destroy(struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class DEFINITION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct definition_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct definition_work),
 	.start = definition_start, .advance = definition_step}};
 static const struct pg_synthesis_work_class DEFINITION_SCOPE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct definition_state),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct definition_state),
 	.advance = definition_scope_step, .destroy = definition_scope_destroy}};
 
 static struct definition_work *definition_work(const struct pg_synthesis_job *job)
@@ -309,10 +309,10 @@ static void source_expect_step(struct pg_synthesis *, struct pg_synthesis_job *)
 static struct pg_synthesis_projection source_expect_projection(const struct pg_synthesis_job *);
 static struct pg_synthesis_input source_expect_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class SOURCE_EXPECT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_expect_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_expect_work),
 	.advance = source_expect_step, .output = source_expect_output}};
 static const struct pg_synthesis_work_class BINDING_EXPECT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_expect_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_expect_work),
 	.advance = source_expect_step, .project = source_expect_projection, .output = source_expect_output}};
 
 static struct match_work *match_work(const struct pg_synthesis_job *job)

@@ -12,7 +12,7 @@ struct declaration_work {
 static void declaration_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static void declaration_completed(struct pg_synthesis *, struct pg_synthesis_job *, int);
 static const struct pg_synthesis_work_class SOURCE_DECLARATION[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct declaration_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct declaration_work),
 	.source_key = 1, .advance = declaration_step, .completed = declaration_completed}};
 
 static struct declaration_work *declaration_work(const struct pg_synthesis_job *job)
@@ -244,16 +244,16 @@ static void data_case_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_input constructor_output(const struct pg_synthesis_job *);
 static struct pg_synthesis_input constructor_value_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class CONSTRUCTOR_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct constructor_result_work), .advance = constructor_step, .output = constructor_output}};
 static const struct pg_synthesis_work_class DATA_SCHEMA_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct schema_work), .advance = data_schema_step, .destroy = schema_destroy}};
 static const struct pg_synthesis_work_class CONSTRUCTOR_VALUE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct constructor_value_work), .advance = constructor_value_step, .output = constructor_value_output}};
 static const struct pg_synthesis_work_class DATA_CASE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct data_case_work), .advance = data_case_step}};
 
 static struct pg_synthesis_input constructor_output(const struct pg_synthesis_job *job)

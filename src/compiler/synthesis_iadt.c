@@ -22,7 +22,7 @@ static const void *inductive_instance_input(const struct pg_synthesis_job *job, 
 	return index ? NULL : pg_synthesis_input_result(pg_synthesis_work_dependency(job, 0));
 }
 static const struct pg_synthesis_work_class INDUCTIVE_INSTANCE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct inductive_instance_work), .advance = inductive_instance_step,
 	.resolved_input = inductive_instance_input, .output = inductive_instance_output}};
 
@@ -105,13 +105,13 @@ static void induction_scope_step(struct pg_synthesis *, struct pg_synthesis_job 
 static void data_result_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_input data_result_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class DATA_RESULT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct data_result_work), .advance = data_result_step, .output = data_result_output}};
 static const struct pg_synthesis_work_class CONSTRUCTOR_SCOPE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct constructor_scope_work), .advance = constructor_scope_step}};
 static const struct pg_synthesis_work_class INDUCTION_SCOPE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct induction_scope_work), .advance = induction_scope_step}};
 
 struct pg_synthesis_job *pg_synthesis_constructor_scope(struct pg_synthesis *synthesis,
@@ -429,13 +429,13 @@ static void index_transport_destroy(struct pg_synthesis_job *job)
 	if (local->index_transport) pg_comparison_destroy(&local->index_transport->progress.comparison);
 }
 static const struct pg_synthesis_work_class CONSTRUCTOR_TRANSPORT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct constructor_transport_work), .advance = constructor_transport_step}};
 static const struct pg_synthesis_work_class INDEX_TRANSPORT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct index_transport_work), .advance = index_transport_step, .destroy = index_transport_destroy}};
 static const struct pg_synthesis_work_class INDEX_RESULT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct index_transport_work), .advance = index_transport_step, .destroy = index_transport_destroy}};
 
 static struct pg_synthesis_job *index_transport_request(struct pg_synthesis *synthesis,

@@ -19,14 +19,13 @@ struct pg_typed_query {
 };
 
 struct pg_typed_query_class {
-	struct pg_pending_class pending;
+	enum pg_pending_kind pending;
 	size_t size, input_count;
 	int (*advance)(struct pg_typed_query *);
 	/* Release private scratch only; the typed answer stays on its owner. */
 	void (*destroy)(struct pg_typed_query *);
 };
 
-extern const struct pg_pending_ops pg_typed_query_pending_ops;
 const struct pg_typed_query_class *pg_typed_query_role(const struct pg_typed_query *);
 struct pg_typing *pg_typed_query_typing(const struct pg_typed_query *);
 int pg_typed_query_owned_by(const struct pg_typed_query *, const struct pg_typing *);

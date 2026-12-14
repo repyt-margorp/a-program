@@ -38,10 +38,17 @@ static int input_same(struct pg_synthesis_input left, struct pg_synthesis_input 
 	return left.checked == right.checked && left.pending == right.pending;
 }
 
+static struct pg_synthesis_input forwarded_output(const struct pg_synthesis_job *job)
+{
+	const struct pg_synthesis_work_class *role = pg_synthesis_work_role(job);
+	return role && role->output && job->status == PG_SYNTHESIS_DONE
+		? role->output(job) : (struct pg_synthesis_input){0};
+}
+
 static void borrowed_result(const struct pg_synthesis_job *job, const struct pg_evidence *expected)
 {
 	assert(job && !job->result && pg_synthesis_result(job) == expected);
-	struct pg_synthesis_input output = pg_synthesis_work_output(job);
+	struct pg_synthesis_input output = forwarded_output(job);
 	if (expected) assert(output.pending && pg_synthesis_input_result(output) == expected);
 	else assert(!output.checked && !output.pending);
 }
@@ -89,7 +96,7 @@ static struct pg_synthesis_job *query_consumer(struct pg_synthesis *synthesis,
 	struct pg_typed_query *first, struct pg_typed_query *second)
 {
 	static const struct pg_synthesis_work_class role = {
-	.pending = {&pg_synthesis_pending_ops},.advance = query_consumer_step};
+	.pending = PG_PENDING_SYNTHESIS,.advance = query_consumer_step};
 	const void *inputs[] = {first, second};
 	return pg_synthesis_work_request(synthesis, &role, 2, inputs);
 }
@@ -118,12 +125,12 @@ static void owner_test_destroy(struct pg_synthesis_job *job)
 static void owner_work_storage(struct pg_typing *typing)
 {
 	static const struct pg_synthesis_work_class aligned = {
-	.pending = {&pg_synthesis_pending_ops},.size = sizeof(struct owner_test_state),
+	.pending = PG_PENDING_SYNTHESIS,.size = sizeof(struct owner_test_state),
 		.start = owner_test_start, .advance = owner_test_step, .destroy = owner_test_destroy};
 	static const struct pg_synthesis_work_class empty = {
-	.pending = {&pg_synthesis_pending_ops},.advance = owner_test_step, .destroy = owner_test_destroy};
+	.pending = PG_PENDING_SYNTHESIS,.advance = owner_test_step, .destroy = owner_test_destroy};
 	static const struct pg_synthesis_work_class oversized = {
-	.pending = {&pg_synthesis_pending_ops},.size = SIZE_MAX, .advance = owner_test_step};
+	.pending = PG_PENDING_SYNTHESIS,.size = SIZE_MAX, .advance = owner_test_step};
 	struct pg_synthesis synthesis;
 	struct pg_whnf_work normalization;
 	assert(!pg_whnf_work_init(&normalization, typing->graph));
@@ -881,7 +888,7 @@ static void source_body_kinds(struct pg_typing *typing)
 		const struct pg_term *lambda = pg_evidence_subject(after)->core;
 		assert(lambda->kind == PG_LAMBDA && pg_alpha_equal(lambda->as.lambda.body, body) == 1);
 		const struct pg_evidence *adapted = complete(&synthesis, body_job, PG_SYNTHESIS_DONE);
-		assert(!body_job->result && pg_synthesis_input_result(pg_synthesis_work_output(body_job)) == adapted);
+		assert(!body_job->result && pg_synthesis_input_result(forwarded_output(body_job)) == adapted);
 		assert(pg_evidence_judgement(adapted) == PG_JUDGEMENT_COMPUTATION);
 		assert(pg_evidence_subject(adapted)->core == body);
 		assert(pg_pending_job(pg_synthesis_body(&synthesis, (struct pg_synthesis_input){.pending = pg_synthesis_pending(producer)}, context).pending) == body_job);
@@ -1671,7 +1678,7 @@ static void pending_pi_scan(struct pg_typing *typing)
 			assert(pg_synthesis_type_structure_result(function_shapes[5]) == expected);
 			/* A source view borrows published Core from both rule and source owners. */
 			static const struct pg_synthesis_work_class prepared = {
-				.pending = {&pg_synthesis_pending_ops}, .advance = owner_test_step,
+				.pending = PG_PENDING_SYNTHESIS, .advance = owner_test_step,
 				.project = prepared_rule};
 			struct pg_synthesis_job *producers[] = {application, sequence};
 			struct pg_synthesis_structure snapshots[] = {function_shapes[3], sequence_term};
@@ -3010,7 +3017,7 @@ static void effect_expectations(struct pg_typing *typing)
 	const struct pg_evidence *operation_function = pg_synthesis_result(operation_job);
 	assert(operation_function);
 	borrowed_result(operation_job, operation_function);
-	assert(pg_synthesis_work_output(operation_job).pending == pg_synthesis_pending(operation_view.rule));
+	assert(forwarded_output(operation_job).pending == pg_synthesis_pending(operation_view.rule));
 	complete_structure(&synthesis, operation_term, PG_SYNTHESIS_DONE);
 	complete_structure(&synthesis, operation_type, PG_SYNTHESIS_DONE);
 	assert(pg_synthesis_type_structure_result(operation_term) == pg_evidence_subject(operation_function)->core);
@@ -3156,7 +3163,7 @@ static void effect_expectations(struct pg_typing *typing)
 	const struct pg_evidence *clause_function = complete(&synthesis, clause_job, PG_SYNTHESIS_DONE);
 	assert(clause_function);
 	borrowed_result(clause_job, clause_function);
-	assert(pg_synthesis_work_output(clause_job).pending == pg_synthesis_pending(pg_synthesis_work_project(clause_job).rule));
+	assert(forwarded_output(clause_job).pending == pg_synthesis_pending(pg_synthesis_work_project(clause_job).rule));
 	assert(pg_synthesis_handler_clause_at(&synthesis, scope, (struct pg_synthesis_input){.pending = pg_synthesis_pending(carrier_job)}, operation_clause, &clause_input) == clause_job);
 	assert(pg_evidence_subject(clause_function)->core->as.lambda.binder == req);
 	assert(pg_evidence_subject(clause_function)->operands[0]->core->as.lambda.binder == resume);
@@ -3207,7 +3214,7 @@ static void effect_expectations(struct pg_typing *typing)
 		handler_syntax->items[0].expression) == handler_return);
 	const struct pg_evidence *return_function = complete(&synthesis, handler_return, PG_SYNTHESIS_DONE);
 	borrowed_result(handler_return, return_function);
-	assert(pg_synthesis_work_output(handler_return).pending == pg_synthesis_pending(pg_synthesis_work_project(handler_return).rule));
+	assert(forwarded_output(handler_return).pending == pg_synthesis_pending(pg_synthesis_work_project(handler_return).rule));
 	const struct pg_evidence *return_pi = pg_prove_classifier(typing, context, return_function);
 	const struct pg_evidence *return_carrier = pg_prove_pi_constant_codomain(typing, return_pi);
 	same_judgement(return_carrier, pg_prove_computation_type(typing, PG_TOTALITY_TOTAL,
@@ -3457,7 +3464,7 @@ static void effect_expectations(struct pg_typing *typing)
 		(struct pg_synthesis_input){.pending = pg_synthesis_pending(inferred_job)}, clause_definition.expression);
 	const struct pg_evidence *emitting_handler = complete(&synthesis, emitting_job, PG_SYNTHESIS_DONE);
 	borrowed_result(emitting_job, emitting_handler);
-	assert(pg_synthesis_work_output(emitting_job).pending == pg_synthesis_pending(pg_synthesis_work_project(emitting_job).rule));
+	assert(forwarded_output(emitting_job).pending == pg_synthesis_pending(pg_synthesis_work_project(emitting_job).rule));
 	const struct pg_evidence *automatic_emitting = complete(&synthesis,
 		pg_synthesis_request(&synthesis, scope, clause_definition.expression), PG_SYNTHESIS_DONE);
 	same_judgement(automatic_emitting, emitting_handler);
@@ -3732,7 +3739,7 @@ static void identity_instance_jobs(struct pg_typing *typing)
 	pg_synthesis_advance(&synthesis, 0);
 	assert(synthesis.steps == fuel && !pg_pending_result(known) && !pg_pending_result(discovered));
 	assert(complete_pending(&synthesis, discovered, PG_SYNTHESIS_DONE) == pg_pending_result(known));
-	assert(pg_synthesis_work_output(pg_pending_job(discovered)).pending == known);
+	assert(forwarded_output(pg_pending_job(discovered)).pending == known);
 	assert(!pg_pending_job(discovered)->result);
 	assert(pg_synthesis_result(line_job) == fresh_line);
 	assert(pg_synthesis_identity_formation(&synthesis, checked_input(fresh_line)) == known);
@@ -4191,7 +4198,7 @@ static void source_imports(struct pg_typing *typing)
 	}
 	assert(imported[0] == imported[1]);
 	assert(!imported[0]->result && !provider->result);
-	struct pg_synthesis_input output = pg_synthesis_work_output(imported[0]);
+	struct pg_synthesis_input output = forwarded_output(imported[0]);
 	assert(output.pending && pg_synthesis_input_result(output) == answer);
 	uint64_t read_steps = synthesis.steps;
 	size_t proofs = typing->proofs.count;
@@ -4324,7 +4331,7 @@ static void definition_selections(struct pg_typing *typing)
 		pg_synthesis_advance(&synthesis, 1);
 		if (pg_synthesis_status(selected) == PG_SYNTHESIS_PENDING) {
 			assert(!pg_synthesis_result(selected));
-			assert(!pg_synthesis_work_output(selected).pending);
+			assert(!forwarded_output(selected).pending);
 		}
 		for (size_t i = 0; i < 4; ++i) {
 			assert(pg_synthesis_definition_entry(selected, i, &item, &producer) == 1);
@@ -4334,7 +4341,7 @@ static void definition_selections(struct pg_typing *typing)
 	}
 	const struct pg_evidence *answer = complete(&synthesis, selected, PG_SYNTHESIS_DONE);
 	assert(!selected->result);
-	struct pg_synthesis_input output = pg_synthesis_work_output(selected);
+	struct pg_synthesis_input output = forwarded_output(selected);
 	assert(output.pending == pg_synthesis_pending(registered[0]));
 	assert(pg_synthesis_input_result(output) == answer);
 	complete(&synthesis, module, PG_SYNTHESIS_DONE);
@@ -4402,7 +4409,7 @@ static void definition_selections(struct pg_typing *typing)
 	assert(pg_synthesis_status(selected) == PG_SYNTHESIS_PENDING && pg_synthesis_cycle(selected));
 	assert(pg_synthesis_status(pg_synthesis_definition(selected, left)) == PG_SYNTHESIS_DONE);
 	assert(!pg_synthesis_result(selected) && !synthesis.ready);
-	assert(!pg_synthesis_work_output(selected).pending && !selected->result);
+	assert(!forwarded_output(selected).pending && !selected->result);
 	assert(pg_synthesis_definition_entry(selected, 1, &item, &producer) == 1);
 	assert(producer && pg_synthesis_status(producer) == PG_SYNTHESIS_PENDING);
 	uint64_t steps = synthesis.steps;
@@ -4659,7 +4666,7 @@ static void source_oracle_owners(struct pg_typing *typing)
 		}
 		assert(pg_synthesis_status(quote) == PG_SYNTHESIS_DONE);
 		assert(!quote->result && !lambda->result);
-		assert(pg_synthesis_work_output(lambda).pending == pg_synthesis_pending(rule));
+		assert(forwarded_output(lambda).pending == pg_synthesis_pending(rule));
 		assert(pg_synthesis_result(quote) == pg_synthesis_result(pg_synthesis_work_project(quote).rule));
 		assert(pg_synthesis_result(lambda) == pg_synthesis_result(rule));
 		const struct pg_term *content;
@@ -4686,7 +4693,7 @@ static void source_oracle_owners(struct pg_typing *typing)
 			uint64_t steps = synthesis.steps;
 			pg_synthesis_advance(&synthesis, 0);
 			assert(synthesis.steps == steps && synthesis.jobs.count == count);
-			assert(!pg_synthesis_result(block) && !pg_synthesis_work_output(block).pending);
+			assert(!pg_synthesis_result(block) && !forwarded_output(block).pending);
 			struct pg_synthesis_projection projection = pg_synthesis_work_project(block);
 			assert(projection.preparing && !projection.rule && projection.value_kind == 0);
 			while (pg_synthesis_status(block) == PG_SYNTHESIS_PENDING) {
@@ -4696,7 +4703,7 @@ static void source_oracle_owners(struct pg_typing *typing)
 			assert(pg_synthesis_status(block) == PG_SYNTHESIS_DONE && !block->result);
 			projection = pg_synthesis_work_project(block);
 			assert(!projection.preparing && projection.rule);
-			assert(pg_synthesis_work_output(block).pending == pg_synthesis_pending(projection.rule));
+			assert(forwarded_output(block).pending == pg_synthesis_pending(projection.rule));
 			assert(pg_synthesis_result(block) == pg_synthesis_result(projection.rule));
 			assert(pg_evidence_judgement(pg_synthesis_result(block)) == PG_JUDGEMENT_COMPUTATION);
 			assert(pg_synthesis_block_scope(block, 0) == root);
@@ -5625,8 +5632,8 @@ static void substitution_jobs(struct pg_typing *typing)
 		assert(job == pg_synthesis_substitution(&synthesis, checked_input(source), checked_input(destination), 2, images));
 		assert(synthesis.jobs.count == jobs);
 		const struct pg_evidence *map = pg_synthesis_result(job);
-		assert(!job->result && pg_synthesis_input_result(pg_synthesis_work_output(job)) == map);
-		assert(pg_synthesis_work_output(job).pending);
+		assert(!job->result && pg_synthesis_input_result(forwarded_output(job)) == map);
+		assert(forwarded_output(job).pending);
 		assert(pg_evidence_rule(map) == PG_CONTEXT_SUBSTITUTION);
 		assert(pg_evidence_premise(map, 0) == source && pg_evidence_premise(map, 1) == destination);
 		const struct pg_evidence *reindexed = pg_prove_reindex(typing, map, pg_prove_variable(typing, source, x));
@@ -5803,12 +5810,12 @@ static void square_template_jobs(struct pg_typing *typing)
 	assert(recovered && recovered == pg_identity_formation(typing, type));
 	struct pg_pending *canonical_recovery = pg_synthesis_identity_formation(&synthesis,
 		checked_input(type));
-	assert(pg_synthesis_work_output(pg_pending_job(recovery)).pending == canonical_recovery);
+	assert(forwarded_output(pg_pending_job(recovery)).pending == canonical_recovery);
 	assert(!pg_pending_job(recovery)->result);
 	assert(pg_synthesis_pending_status(canonical_recovery) == PG_SYNTHESIS_DONE);
 	assert(pg_pending_result(canonical_recovery) == recovered);
 	struct pg_pending *selected_canonical = pg_synthesis_identity_face(&synthesis, destination, checked_input(type), face);
-	assert(pg_synthesis_work_output(pg_pending_job(selected)).pending == selected_canonical);
+	assert(forwarded_output(pg_pending_job(selected)).pending == selected_canonical);
 	assert(!pg_pending_job(selected)->result);
 	assert(pg_synthesis_pending_status(selected_canonical) == PG_SYNTHESIS_DONE);
 	assert(pg_pending_result(selected_canonical) == endpoint);
@@ -6966,6 +6973,8 @@ static void output_discovery_step(struct pg_synthesis *synthesis, struct pg_synt
 
 static struct pg_synthesis_input discovered_output(const struct pg_synthesis_job *job)
 {
+	size_t *reads = (void *)pg_synthesis_work_input(job, 2);
+	if (reads) ++*reads;
 	return pg_synthesis_work_dependency(job, 0);
 }
 
@@ -6975,15 +6984,21 @@ static int output_query_step(struct pg_typed_query *query)
 	return 1;
 }
 
+static void hold_receipt(struct pg_synthesis *synthesis, struct pg_synthesis_job *job)
+{
+	(void)synthesis;
+	(void)job;
+}
+
 static void borrowed_outputs(struct pg_typing *typing)
 {
 	static const struct pg_synthesis_work_class discovery = {
-		.pending = {&pg_synthesis_pending_ops}, .advance = output_discovery_step,
+		.pending = PG_PENDING_SYNTHESIS, .advance = output_discovery_step,
 		.output = discovered_output};
 	static const struct pg_typed_query_class failure = {
-		.pending = {&pg_typed_query_pending_ops}, .advance = failing_query_step};
+		.advance = failing_query_step};
 	static const struct pg_typed_query_class success = {
-		.pending = {&pg_typed_query_pending_ops}, .input_count = 1, .advance = output_query_step};
+		.input_count = 1, .advance = output_query_step};
 	struct pg_whnf_work work;
 	struct pg_synthesis synthesis;
 	assert(!pg_whnf_work_init(&work, typing->graph));
@@ -6999,7 +7014,7 @@ static void borrowed_outputs(struct pg_typing *typing)
 		struct pg_synthesis_job *inner = pg_synthesis_work_request(&synthesis, &discovery, 2, inputs);
 		const void *outer_inputs[] = {NULL, pg_synthesis_pending(inner)};
 		struct pg_synthesis_job *outer = pg_synthesis_work_request(&synthesis, &discovery, 2, outer_inputs);
-		assert(inner && outer && !pg_synthesis_work_output(inner).pending);
+		assert(inner && outer && !forwarded_output(inner).pending);
 		uint64_t before = synthesis.steps, query_steps = pg_typed_query_steps(queries[i]);
 		pg_synthesis_advance_pending(&synthesis, pg_synthesis_pending(outer), 0);
 		assert(before == synthesis.steps && query_steps == pg_typed_query_steps(queries[i]));
@@ -7030,6 +7045,60 @@ static void borrowed_outputs(struct pg_typing *typing)
 		pg_synthesis_advance_pending(&synthesis, pg_synthesis_pending(outer), 100);
 		assert(before == synthesis.steps);
 	}
+	static const struct pg_synthesis_work_class producer = {
+		.pending = PG_PENDING_SYNTHESIS, .advance = receipt_producer_step};
+	static const struct pg_synthesis_work_class held_producer = {
+		.pending = PG_PENDING_SYNTHESIS, .start = hold_receipt, .advance = receipt_producer_step};
+	struct pg_synthesis_job *proof = pg_synthesis_work_request(&synthesis, &producer, 1, query_inputs);
+	struct pg_synthesis_job *held = pg_synthesis_work_request(&synthesis, &held_producer, 1, query_inputs);
+	struct pg_typed_query *deferred = pg_typed_query_request(typing, &success, 1, query_inputs, NULL);
+	assert(proof && held && deferred);
+	pg_synthesis_advance(&synthesis, 1);
+	struct pg_pending *endpoints[] = {pg_synthesis_pending(proof), &queries[0]->pending,
+		&queries[1]->pending, pg_synthesis_pending(held), &deferred->pending};
+	for (size_t i = 0; i < sizeof(endpoints) / sizeof(*endpoints); ++i) {
+		struct pg_pending *head = endpoints[i];
+		enum pg_synthesis_status expected = i < 2 ? PG_SYNTHESIS_DONE : i == 2 ? PG_SYNTHESIS_UNSUPPORTED : PG_SYNTHESIS_PENDING;
+		size_t reads = 0;
+		for (size_t depth = 0; depth <= 128; ++depth) {
+			if (depth) {
+				const void *inputs[] = {NULL, head, &reads};
+				struct pg_synthesis_job *alias = pg_synthesis_work_request(&synthesis, &discovery, 3, inputs);
+				assert(alias);
+				pg_synthesis_advance(&synthesis, 1);
+				head = pg_synthesis_pending(alias);
+			}
+			if (depth != 0 && depth != 4 && depth != 16 && depth != 64 && depth != 128) continue;
+			uint64_t before = synthesis.steps;
+			reads = 0;
+			assert(pg_synthesis_pending_status(head) == expected && reads == depth);
+			reads = 0;
+			assert(pg_pending_result(head) == (i < 2 ? query_inputs[0] : NULL) && reads == depth);
+			reads = 0;
+			assert(pg_synthesis_advance_pending(&synthesis, head, 0) == expected && reads == depth);
+			assert(synthesis.steps == before);
+		}
+		if (endpoints[i] == pg_synthesis_pending(held)) {
+			const void *left_key[] = {query_inputs[0], head}, *right_key[] = {query_inputs[0], held};
+			struct pg_synthesis_job *left = pg_synthesis_work_request(&synthesis, &held_producer, 2, left_key);
+			struct pg_synthesis_job *right = pg_synthesis_work_request(&synthesis, &held_producer, 2, right_key);
+			assert(left && right && !synthesis.ready);
+			reads = 0;
+			assert(pg_synthesis_await_pending(&synthesis, left, head) && reads == 128);
+			reads = 0;
+			assert(pg_synthesis_await_pending(&synthesis, right, head) && reads == 128);
+			assert(pg_synthesis_dependency(left) == held && pg_synthesis_dependency(right) == held);
+			pg_synthesis_enqueue(&synthesis, held);
+			pg_synthesis_advance(&synthesis, 1);
+			assert(synthesis.ready == right && right->next == left && synthesis.ready_tail == left);
+			pg_synthesis_advance(&synthesis, 2);
+		}
+		if (endpoints[i] == &deferred->pending) {
+			assert(!pg_typed_query_steps(deferred));
+			assert(pg_synthesis_advance_pending(&synthesis, head, 1) == PG_SYNTHESIS_DONE);
+			assert(pg_typed_query_steps(deferred) == 1 && pg_pending_result(head) == query_inputs[0]);
+		}
+	}
 	pg_synthesis_destroy(&synthesis);
 	pg_whnf_work_destroy(&work);
 	puts("borrowed outputs: preparation is not output completion; canonical queries, zero fuel and failure propagation passed");
@@ -7057,7 +7126,7 @@ static void derivation_preparation_outputs(struct pg_typing *typing)
 		struct pg_synthesis_job *prepared = pg_synthesis_derivation(&synthesis, input);
 		assert(prepared && pg_synthesis_derivation(&synthesis, input) == prepared);
 		assert(pg_synthesis_plain_derivation(prepared));
-		assert(!pg_synthesis_work_output(prepared).pending);
+		assert(!forwarded_output(prepared).pending);
 		assert(pg_synthesis_status(prepared) == PG_SYNTHESIS_PENDING);
 		assert(!pg_synthesis_result(prepared));
 		uint64_t steps = synthesis.steps;
@@ -7069,7 +7138,7 @@ static void derivation_preparation_outputs(struct pg_typing *typing)
 			(struct pg_token){.kind = PG_TOKEN_IDENT, .text = "loaded", .length = 6}, pending_input(prepared)), "copy:=loaded;");
 		const struct pg_evidence *proof = complete(&synthesis, prepared,
 			i == 1 ? PG_SYNTHESIS_REJECTED : PG_SYNTHESIS_DONE);
-		assert(proof == prepared->result && !pg_synthesis_work_output(prepared).pending);
+		assert(proof == prepared->result && !forwarded_output(prepared).pending);
 		if (consumer) assert(complete(&synthesis, consumer, PG_SYNTHESIS_DONE) == proof);
 	}
 	pg_synthesis_destroy(&synthesis);
@@ -7079,7 +7148,7 @@ static void derivation_preparation_outputs(struct pg_typing *typing)
 static void resolved_inductive_requests(struct pg_typing *typing)
 {
 	static const struct pg_synthesis_work_class producer = {
-		.pending = {&pg_synthesis_pending_ops}, .advance = receipt_producer_step};
+		.pending = PG_PENDING_SYNTHESIS, .advance = receipt_producer_step};
 	struct pg_whnf_work work;
 	struct pg_synthesis source, synthesis;
 	assert(!pg_whnf_work_init(&work, typing->graph));
@@ -7138,7 +7207,7 @@ static void resolved_inductive_requests(struct pg_typing *typing)
 static void resolved_conversion_requests(struct pg_typing *typing)
 {
 	static const struct pg_synthesis_work_class producer = {
-	.pending = {&pg_synthesis_pending_ops},.advance = receipt_producer_step};
+	.pending = PG_PENDING_SYNTHESIS,.advance = receipt_producer_step};
 	for (int classifier = 0; classifier < 2; ++classifier) {
 		struct pg_whnf_work work;
 		struct pg_synthesis synthesis;
@@ -7205,7 +7274,7 @@ static void resolved_conversion_requests(struct pg_typing *typing)
 static void resolved_normalization_requests(struct pg_typing *typing)
 {
 	static const struct pg_synthesis_work_class producer = {
-		.pending = {&pg_synthesis_pending_ops}, .advance = receipt_producer_step};
+		.pending = PG_PENDING_SYNTHESIS, .advance = receipt_producer_step};
 	for (int kind = 0; kind < 2; ++kind) for (int force = 0; force < 2; ++force) {
 		struct pg_whnf_work work;
 		struct pg_synthesis synthesis;
@@ -8474,7 +8543,7 @@ static void source_telescopes(struct pg_typing *typing)
 			const struct pg_source_scope *scope = pg_synthesis_telescope_scope(job);
 			assert(pg_synthesis_telescope_body(job) == syntax->right->right);
 			assert(!pg_synthesis_work_project(job).preparing && !job->result);
-			struct pg_synthesis_input output = pg_synthesis_work_output(job);
+			struct pg_synthesis_input output = forwarded_output(job);
 			assert(output.checked == scope->context.checked && output.pending == scope->context.pending);
 			assert(pg_synthesis_input_result(output) == context);
 			size_t saved_jobs = synthesis.jobs.count, saved_proofs = typing->proofs.count;
@@ -8527,7 +8596,7 @@ static void source_telescopes(struct pg_typing *typing)
 	struct pg_synthesis_job *pending_body = pg_synthesis_request(&synthesis, second_inner, pending_source->right->right);
 	struct pg_synthesis_job *pending_telescope = pg_synthesis_telescope(&synthesis, pending_scope, pending_source);
 	static const struct pg_synthesis_work_class consumer = {
-		.pending = {&pg_synthesis_pending_ops}, .advance = telescope_consumer_step};
+		.pending = PG_PENDING_SYNTHESIS, .advance = telescope_consumer_step};
 	const void *inputs[] = {pending_telescope, pending_scope};
 	struct pg_synthesis_job *prepared = pg_synthesis_work_request(&synthesis, &consumer, 1, inputs);
 	struct pg_synthesis_job *checked = pg_synthesis_work_request(&synthesis, &consumer, 2, inputs);
@@ -8540,7 +8609,7 @@ static void source_telescopes(struct pg_typing *typing)
 	assert(pg_synthesis_status(pending_body) == PG_SYNTHESIS_PENDING && pg_synthesis_cycle(pending_body));
 	assert(pg_synthesis_status(pending_telescope) == PG_SYNTHESIS_PENDING && pg_synthesis_cycle(pending_telescope));
 	assert(!pg_synthesis_result(pending_body) && !pg_synthesis_result(pending_telescope));
-	assert(!pg_synthesis_work_output(pending_telescope).pending && !pg_synthesis_work_output(pending_telescope).checked);
+	assert(!forwarded_output(pending_telescope).pending && !forwarded_output(pending_telescope).checked);
 	assert(!pg_synthesis_work_project(pending_telescope).preparing);
 	assert(pg_synthesis_telescope_scope(pending_telescope) == second_inner);
 	assert(pg_synthesis_telescope_body(pending_telescope) == pending_source->right->right);
@@ -8636,8 +8705,8 @@ static void source_telescopes(struct pg_typing *typing)
 	 * the conditional telescope/schema above is not itself that admission. */
 	struct pg_synthesis_job *family = pg_synthesis_request(&synthesis, root, source);
 	const struct pg_evidence *admitted = complete(&synthesis, family, PG_SYNTHESIS_DONE);
-	assert(!family->result && pg_synthesis_work_output(family).pending);
-	assert(pg_synthesis_input_result(pg_synthesis_work_output(family)) == admitted);
+	assert(!family->result && forwarded_output(family).pending);
+	assert(pg_synthesis_input_result(forwarded_output(family)) == admitted);
 	assert(pg_evidence_judgement(admitted) == PG_JUDGEMENT_TYPE_FAMILY);
 	assert(pg_evidence_rule(admitted) == PG_TYPE_FAMILY_ABSTRACT);
 	const struct pg_occurrence *nominal = pg_evidence_subject(admitted)->operands[0];
@@ -9285,8 +9354,8 @@ static void source_declarations(struct pg_typing *typing)
 		pg_synthesis_advance(&synthesis, 0);
 		assert(synthesis.steps == branch_steps && !pg_synthesis_result(branch));
 		induction_branches[i] = complete(&synthesis, branch, PG_SYNTHESIS_DONE);
-		assert(!branch->result && pg_synthesis_work_output(branch).pending);
-		assert(pg_synthesis_input_result(pg_synthesis_work_output(branch)) == induction_branches[i]);
+		assert(!branch->result && forwarded_output(branch).pending);
+		assert(pg_synthesis_input_result(forwarded_output(branch)) == induction_branches[i]);
 		size_t proofs = typing->proofs.count, terms = typing->graph->terms.count;
 		assert(pg_synthesis_induction_branch(&synthesis, named, nat, pg_data_constructor(nat_layout, i),
 			nat_instance.parameters, motive_context, motive, NULL, induction->items[i].expression) == branch);
@@ -10074,7 +10143,7 @@ static void source_schemas(struct pg_typing *typing)
 	struct pg_synthesis_job *nullary_job = pg_synthesis_constructor_value_at(&synthesis, admitted,
 		pg_data_constructor(pg_data_schema_layout(conditional_schema), 0), parameter_map, NULL, NULL);
 	const struct pg_evidence *nullary = complete(&synthesis, nullary_job, PG_SYNTHESIS_DONE);
-	assert(nullary_job->result == nullary && !pg_synthesis_work_output(nullary_job).pending);
+	assert(nullary_job->result == nullary && !forwarded_output(nullary_job).pending);
 	assert(pg_evidence_subject(nullary)->core == pg_evidence_subject(zero_value)->core);
 	assert(pg_evidence_judgement(nullary) == PG_JUDGEMENT_VALUE);
 	nat_scope = pg_synthesis_name(&synthesis, nat_scope,
@@ -10526,7 +10595,7 @@ static void composition_sharing(void)
 	}
 	assert(pg_synthesis_result(both) == pg_typed_query_result(queries_to_run[1]));
 	static const struct pg_typed_query_class failing = {
-	.pending = {&pg_typed_query_pending_ops},.advance = failing_query_step};
+	.advance = failing_query_step};
 	struct pg_typed_query *bad = pg_typed_query_request(&typing, &failing, 0, NULL, NULL);
 	complete(&second, query_consumer(&second, bad, query), PG_SYNTHESIS_ERROR);
 	assert(pg_typed_query_steps(bad) == 1 && !pg_typed_query_result(bad));
@@ -11023,7 +11092,7 @@ static void scope_inputs(struct pg_typing *typing)
 	struct pg_synthesis_job *validation = pg_pending_job(invalid->context.pending);
 	complete(&synthesis, validation, PG_SYNTHESIS_REJECTED);
 	assert(!validation->result && !pg_synthesis_result(validation));
-	assert(!pg_synthesis_work_output(validation).checked && !pg_synthesis_work_output(validation).pending);
+	assert(!forwarded_output(validation).checked && !forwarded_output(validation).pending);
 	assert(!pg_synthesis_scope_context(invalid));
 	struct pg_synthesis_job *not_context = pg_synthesis_plain_rule_inputs(&synthesis, PG_UNIVERSE_FORM,
 		NULL, 1, &(struct pg_synthesis_input){.checked = empty});
@@ -11396,7 +11465,7 @@ static void family_reification(struct pg_typing *typing)
 static void resolved_family_requests(struct pg_typing *typing)
 {
 	static const struct pg_synthesis_work_class producer = {
-		.pending = {&pg_synthesis_pending_ops}, .advance = receipt_producer_step};
+		.pending = PG_PENDING_SYNTHESIS, .advance = receipt_producer_step};
 	struct pg_whnf_work work;
 	struct pg_synthesis synthesis;
 	assert(!pg_whnf_work_init(&work, typing->graph));
@@ -11431,7 +11500,7 @@ static void resolved_family_requests(struct pg_typing *typing)
 	assert(complete_input(&synthesis, other, PG_SYNTHESIS_DONE) == result);
 	assert(jobs == synthesis.jobs.count);
 	assert(!pg_pending_job(owner.pending)->result && !pg_pending_job(other.pending)->result);
-	assert(pg_synthesis_work_output(pg_pending_job(other.pending)).pending == owner.pending);
+	assert(forwarded_output(pg_pending_job(other.pending)).pending == owner.pending);
 	assert(pg_synthesis_family_function(&synthesis, pending_input(first)).pending == owner.pending);
 	assert(pg_synthesis_family_function(&synthesis, pending_input(second)).pending == other.pending);
 	const struct pg_evidence *scoped = pg_prove_projection(typing, context, family);
@@ -11444,7 +11513,7 @@ static void resolved_family_requests(struct pg_typing *typing)
 	struct pg_synthesis_job *function = pg_synthesis_work_request(&synthesis, &producer, 2, contract_key);
 	struct pg_synthesis_job *contract = pg_synthesis_family_contract(&synthesis, checked_input(empty), pending_input(function));
 	assert(contract);
-	while (!pg_synthesis_work_output(contract).pending && !pg_synthesis_work_output(contract).checked) {
+	while (!forwarded_output(contract).pending && !forwarded_output(contract).checked) {
 		pg_synthesis_advance(&synthesis, 1);
 		assert(synthesis.steps < 10000);
 	}
@@ -11610,7 +11679,7 @@ static uint64_t match_result_inputs(size_t chunk)
 	assert(applied == pg_synthesis_source_application(&synthesis, scope, application));
 	assert(pg_synthesis_work_role(applied)->size == 15 * sizeof(void *));
 	assert(applied->input_count == 2 && applied->inputs[0] == scope && applied->inputs[1] == application);
-	assert(!applied->result && !pg_synthesis_work_output(applied).pending);
+	assert(!applied->result && !forwarded_output(applied).pending);
 	assert(!pg_synthesis_application_callable(NULL) && !pg_synthesis_callable(&synthesis, NULL).source);
 	struct pg_synthesis foreign;
 	assert(!pg_synthesis_init(&foreign, typing, &work, PG_DEFINITION_EXPLICIT_THUNK));
@@ -11663,11 +11732,11 @@ static uint64_t match_result_inputs(size_t chunk)
 	assert(pg_synthesis_status(second) == PG_SYNTHESIS_DONE && pg_synthesis_result(second));
 	assert(pg_synthesis_status(third) == PG_SYNTHESIS_REJECTED && !pg_synthesis_result(third));
 	assert(!applied->result && !second->result && !third->result);
-	struct pg_synthesis_input checked_output = pg_synthesis_work_output(applied);
+	struct pg_synthesis_input checked_output = forwarded_output(applied);
 	assert(checked_output.pending && pg_synthesis_input_result(checked_output) == pg_synthesis_result(applied));
 	size_t retained_jobs = synthesis.jobs.count, retained_proofs = typing->proofs.count;
 	assert(pg_synthesis_source_application(&synthesis, scope, application) == applied);
-	assert(pg_synthesis_input_result(pg_synthesis_work_output(applied)) == pg_synthesis_result(applied));
+	assert(pg_synthesis_input_result(forwarded_output(applied)) == pg_synthesis_result(applied));
 	assert(synthesis.jobs.count == retained_jobs && typing->proofs.count == retained_proofs);
 	uint64_t equation_steps = synthesis.steps;
 	const struct pg_evidence *result = complete(&synthesis,
@@ -11766,7 +11835,7 @@ static void domain_preparation_outputs(struct pg_typing *typing)
 			assert(synthesis.steps < 10000);
 			pg_synthesis_advance(&synthesis, 1);
 		}
-		struct pg_synthesis_input output = pg_synthesis_work_output(domain);
+		struct pg_synthesis_input output = forwarded_output(domain);
 		assert(output.pending && !domain->result && pg_synthesis_status(domain) == PG_SYNTHESIS_PENDING);
 		uint64_t steps = synthesis.steps;
 		pg_synthesis_advance_pending(&synthesis, pg_synthesis_pending(domain), 0);
@@ -11805,7 +11874,7 @@ static void graph_owner_outputs(void)
 	uint64_t steps = synthesis.steps;
 	pg_synthesis_advance(&synthesis, 0);
 	assert(steps == synthesis.steps && !owner->result && !pg_synthesis_result(owner));
-	assert(!pg_synthesis_work_output(owner).checked);
+	assert(!forwarded_output(owner).checked);
 	const struct pg_evidence *formation = complete(&synthesis, owner, PG_SYNTHESIS_DONE);
 	assert(formation && !owner->result);
 	const struct pg_evidence *declaration;
@@ -11821,8 +11890,8 @@ static void graph_owner_outputs(void)
 		assert(pg_evidence_owned_by(receipts[i], &typing));
 		assert(pg_evidence_judgement(receipts[i]) == PG_JUDGEMENT_SUBSTITUTION);
 	}
-	assert(pg_synthesis_work_output(owner).checked == formation);
-	assert(!pg_synthesis_work_output(owner).pending);
+	assert(forwarded_output(owner).checked == formation);
+	assert(!forwarded_output(owner).pending);
 	assert(pg_pending_result(pg_synthesis_pending(owner)) == formation);
 	jobs = synthesis.jobs.count; terms = graph.terms.count; proofs = typing.proofs.count;
 	steps = synthesis.steps;
@@ -11847,7 +11916,7 @@ static void graph_owner_outputs(void)
 	pg_synthesis_advance_pending(&synthesis, pg_synthesis_pending(reference), 0);
 	assert(steps == synthesis.steps && !pg_synthesis_result(reference));
 	while (reference->status == PG_SYNTHESIS_PENDING) {
-		assert(synthesis.steps - steps < 10000 && !pg_synthesis_work_output(reference).pending);
+		assert(synthesis.steps - steps < 10000 && !forwarded_output(reference).pending);
 		pg_synthesis_advance(&synthesis, 1);
 	}
 	borrowed_result(reference, pg_synthesis_result(reference));
@@ -11871,10 +11940,10 @@ static void graph_owner_outputs(void)
 	const struct pg_evidence *variable = complete(&synthesis, leaf, PG_SYNTHESIS_DONE);
 	assert(leaf->result == variable && pg_evidence_rule(variable) == PG_VARIABLE);
 	assert(pg_evidence_subject(variable)->core == pg_reference(&graph, associated));
-	assert(!pg_synthesis_work_output(leaf).checked && !pg_synthesis_work_output(leaf).pending);
+	assert(!forwarded_output(leaf).checked && !forwarded_output(leaf).pending);
 	struct pg_synthesis_job *missing = request(&synthesis, scope, "r:=@missing;");
 	complete(&synthesis, missing, PG_SYNTHESIS_UNSUPPORTED);
-	assert(!missing->result && !pg_synthesis_work_output(missing).pending);
+	assert(!missing->result && !forwarded_output(missing).pending);
 	pg_synthesis_destroy(&other);
 	pg_synthesis_destroy(&synthesis);
 	assert(pg_evidence_owned_by(formation, &typing));
@@ -12621,8 +12690,8 @@ int main(void)
 	const struct pg_evidence *annotation_result = complete(&synthesis,
 		pg_synthesis_request(&synthesis, scope, annotation), PG_SYNTHESIS_DONE);
 	assert(pg_synthesis_result(direct_annotation) == annotation_result);
-	assert(!direct_annotation->result && pg_synthesis_work_output(direct_annotation).pending);
-	assert(pg_synthesis_input_result(pg_synthesis_work_output(direct_annotation)) == annotation_result);
+	assert(!direct_annotation->result && forwarded_output(direct_annotation).pending);
+	assert(pg_synthesis_input_result(forwarded_output(direct_annotation)) == annotation_result);
 	size_t annotation_jobs = synthesis.jobs.count;
 	assert(pg_synthesis_source_expect(&synthesis, scope, (struct pg_synthesis_input){.pending = pg_synthesis_pending(annotation_term)}, (struct pg_synthesis_input){.pending = pg_synthesis_pending(annotation_type)}) == direct_annotation);
 	assert(synthesis.jobs.count == annotation_jobs);

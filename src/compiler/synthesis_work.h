@@ -43,7 +43,7 @@ struct pg_synthesis_job {
  * zero-initialized once, on an interning miss. The arena owns it; destroy
  * releases only separately allocated resources. */
 struct pg_synthesis_work_class {
-	struct pg_pending_class pending;
+	enum pg_pending_kind pending;
 	size_t size;
 	/* Lexical source requests borrow (scope, syntax) from their exact key. */
 	int source_key;
@@ -64,7 +64,6 @@ struct pg_synthesis_work_class {
 	struct pg_synthesis_input (*output)(const struct pg_synthesis_job *);
 };
 
-extern const struct pg_pending_ops pg_synthesis_pending_ops;
 /* Ordinary PG_REINDEX checking borrows the canonical Occurrence action. */
 void pg_synthesis_reindex_step(struct pg_synthesis *, struct pg_synthesis_job *,
 	const struct pg_evidence *, const struct pg_evidence *);
@@ -95,7 +94,6 @@ void *pg_synthesis_work_state(const struct pg_synthesis_job *job,
 	const struct pg_synthesis_work_class *kind);
 const void *pg_synthesis_work_input(const struct pg_synthesis_job *job, size_t index);
 size_t pg_synthesis_work_input_count(const struct pg_synthesis_job *job);
-struct pg_synthesis_input pg_synthesis_work_output(const struct pg_synthesis_job *);
 struct pg_synthesis_projection pg_synthesis_work_project(const struct pg_synthesis_job *job);
 struct pg_synthesis_input pg_synthesis_projected_output(const struct pg_synthesis_job *job);
 int pg_synthesis_forward(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,

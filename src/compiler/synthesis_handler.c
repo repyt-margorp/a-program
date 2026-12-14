@@ -51,13 +51,13 @@ static void handler_completed(struct pg_synthesis *, struct pg_synthesis_job *, 
 static struct pg_synthesis_projection handler_project(const struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class HANDLER_RETURN_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct return_work), .advance = handler_return_step, .project = handler_project, .output = pg_synthesis_projected_output}};
 static const struct pg_synthesis_work_class HANDLER_CLAUSE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct clause_work), .advance = handler_clause_step, .project = handler_project, .output = pg_synthesis_projected_output}};
 static const struct pg_synthesis_work_class HANDLER_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct handler_work), .advance = handler_step, .project = handler_project,
 	.destroy = handler_destroy, .completed = handler_completed, .output = pg_synthesis_projected_output}};
 

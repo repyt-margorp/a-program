@@ -27,11 +27,11 @@ static void source_pi_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_projection source_lambda_projection(const struct pg_synthesis_job *);
 static struct pg_synthesis_input source_lambda_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class SOURCE_LAMBDA[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_lambda_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_lambda_work),
 	.source_key = 1, .advance = source_lambda_step, .project = source_lambda_projection,
 	.output = source_lambda_output}};
 static const struct pg_synthesis_work_class SOURCE_PI[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_pi_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_pi_work),
 	.source_key = 1, .advance = source_pi_step}};
 
 struct pg_synthesis_job *pg_synthesis_source_lambda(struct pg_synthesis *synthesis,
@@ -137,7 +137,7 @@ static void graph_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static void graph_destroy(struct pg_synthesis_job *);
 static struct pg_synthesis_input graph_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class GRAPH_WORK[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct graph_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct graph_work),
 	.advance = graph_step, .destroy = graph_destroy, .output = graph_output}};
 
 struct pg_synthesis_job *pg_synthesis_function_graph(struct pg_synthesis *synthesis,
@@ -232,11 +232,11 @@ static const void *family_input(const struct pg_synthesis_job *job, size_t index
 }
 static struct pg_synthesis_job *pi_scope(struct pg_synthesis *, struct pg_synthesis_input, struct pg_synthesis_input);
 static const struct pg_synthesis_work_class FAMILY_CONTRACT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct family_work), .advance = family_contract_step,
 	.resolved_input = family_input, .output = family_output}};
 static const struct pg_synthesis_work_class FAMILY_FUNCTION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct family_work), .advance = family_function_step,
 	.resolved_input = family_input, .output = family_output}};
 struct pg_synthesis_job *pg_synthesis_family_contract(struct pg_synthesis *synthesis,
@@ -419,11 +419,11 @@ static void pi_scope_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_projection pi_scope_project(const struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class CLASSIFIER_FORMATION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct classifier_input_work), .advance = classifier_step,
 	.output = classifier_output}};
 static const struct pg_synthesis_work_class PI_SCOPE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct pi_scope_work), .start = pi_scope_start,
 	.advance = pi_scope_step, .project = pi_scope_project, .output = pg_synthesis_projected_output}};
 
@@ -637,7 +637,7 @@ static void source_application_step(struct pg_synthesis *, struct pg_synthesis_j
 static struct pg_synthesis_projection source_application_projection(const struct pg_synthesis_job *);
 static struct pg_synthesis_input source_application_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class SOURCE_APPLICATION[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_application_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_application_work),
 	.source_key = 1, .advance = source_application_step, .project = source_application_projection,
 	.output = source_application_output}};
 

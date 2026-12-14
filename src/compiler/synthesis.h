@@ -11,13 +11,6 @@ struct pg_source_scope;
 struct pg_synthesis;
 struct pg_synthesis_job;
 struct waiter;
-/* A borrowed input, not an allocated producer. Exactly one field is set.
- * Checked inputs retain their typed identity; pending inputs retain the owner
- * of unfinished work. Neither Core pointer equality nor completion changes a key. */
-struct pg_synthesis_input {
-	const struct pg_evidence *checked;
-	struct pg_pending *pending;
-};
 /* Borrow the existing request prefix; no input adapter is allocated. */
 struct pg_pending *pg_synthesis_pending(struct pg_synthesis_job *);
 const struct pg_evidence *pg_synthesis_input_result(struct pg_synthesis_input input);

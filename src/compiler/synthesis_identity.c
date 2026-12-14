@@ -3,8 +3,7 @@
 #include "derivation.h"
 #include "typed_query.h"
 
-struct formation_work { struct pg_typed_query *query; };
-struct face_work { struct pg_typed_query *query; };
+struct identity_query_work { struct pg_typed_query *query; };
 struct reflexivity_work { struct pg_typed_query *classifier; };
 struct instance_work {
 	struct pg_synthesis_job *family, *endpoints[2];
@@ -24,8 +23,11 @@ static void reflexivity_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static void family_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static void instance_step(struct pg_synthesis *, struct pg_synthesis_job *);
 
-static struct pg_synthesis_input formation_output(const struct pg_synthesis_job *);
-static struct pg_synthesis_input face_output(const struct pg_synthesis_job *);
+static struct pg_synthesis_input identity_query_output(const struct pg_synthesis_job *job)
+{
+	const struct identity_query_work *local = pg_synthesis_work_state(job, pg_synthesis_work_role(job));
+	return (struct pg_synthesis_input){.pending = local->query ? &local->query->pending : NULL};
+}
 
 static const void *instance_input(const struct pg_synthesis_job *job, size_t i)
 {
@@ -34,34 +36,21 @@ static const void *instance_input(const struct pg_synthesis_job *job, size_t i)
 }
 
 static const struct pg_synthesis_work_class FORMATION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
-	.size = sizeof(struct formation_work), .advance = formation_step,
-	.output = formation_output}};
+	.pending = PG_PENDING_SYNTHESIS,
+	.size = sizeof(struct identity_query_work), .advance = formation_step, .output = identity_query_output}};
 static const struct pg_synthesis_work_class FACE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
-	.size = sizeof(struct face_work), .advance = face_step, .output = face_output}};
+	.pending = PG_PENDING_SYNTHESIS,
+	.size = sizeof(struct identity_query_work), .advance = face_step, .output = identity_query_output}};
 static const struct pg_synthesis_work_class REFLEXIVITY_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct reflexivity_work), .advance = reflexivity_step}};
 static const struct pg_synthesis_work_class FAMILY_ACTION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct family_work), .advance = family_step}};
 static const struct pg_synthesis_work_class INSTANCE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct instance_work), .advance = instance_step,
 	.resolved_input = instance_input}};
-
-static struct pg_synthesis_input formation_output(const struct pg_synthesis_job *job)
-{
-	const struct formation_work *local = pg_synthesis_work_state(job, FORMATION_JOB);
-	return (struct pg_synthesis_input){.pending = local->query ? &local->query->pending : NULL};
-}
-
-static struct pg_synthesis_input face_output(const struct pg_synthesis_job *job)
-{
-	const struct face_work *local = pg_synthesis_work_state(job, FACE_JOB);
-	return (struct pg_synthesis_input){.pending = local->query ? &local->query->pending : NULL};
-}
 
 struct pg_synthesis_job *pg_synthesis_identity_instance(struct pg_synthesis *synthesis,
 	const struct pg_evidence *context, struct pg_synthesis_input family,
@@ -247,7 +236,7 @@ struct pg_pending *pg_synthesis_identity_face(struct pg_synthesis *synthesis,
 
 static void formation_step(struct pg_synthesis *synthesis, struct pg_synthesis_job *job)
 {
-	struct formation_work *local = pg_synthesis_work_state(job, FORMATION_JOB);
+	struct identity_query_work *local = pg_synthesis_work_state(job, FORMATION_JOB);
 	struct pg_synthesis_input producer = pg_synthesis_work_dependency(job, 0);
 	if (pg_synthesis_await_input(synthesis, job, producer)) return;
 	const struct pg_evidence *proof = pg_synthesis_input_result(producer);
@@ -262,7 +251,7 @@ static void formation_step(struct pg_synthesis *synthesis, struct pg_synthesis_j
 
 static void face_step(struct pg_synthesis *synthesis, struct pg_synthesis_job *job)
 {
-	struct face_work *local = pg_synthesis_work_state(job, FACE_JOB);
+	struct identity_query_work *local = pg_synthesis_work_state(job, FACE_JOB);
 	struct pg_synthesis_input producer = pg_synthesis_work_dependency(job, 1);
 	if (pg_synthesis_await_input(synthesis, job, producer)) return;
 	const struct pg_evidence *proof = pg_synthesis_input_result(producer);

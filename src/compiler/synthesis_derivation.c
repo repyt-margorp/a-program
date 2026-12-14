@@ -27,7 +27,7 @@ static void derivation_destroy(struct pg_synthesis_job *);
 static struct pg_synthesis_projection derivation_projection(const struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class DERIVATION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct derivation_work), .advance = derivation_step,
 	.destroy = derivation_destroy, .project = derivation_projection}};
 static void derivation_destroy(struct pg_synthesis_job *job)

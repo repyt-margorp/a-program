@@ -253,7 +253,6 @@ static int formation_advance(struct pg_typed_query *query)
 }
 
 static const struct pg_typed_query_class FORMATION[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct formation_origin), .input_count = 1,
 	.advance = formation_advance}};
 
@@ -346,7 +345,7 @@ static void endpoint_cleanup(struct pg_typed_query *query)
 }
 
 static const struct pg_typed_query_class ENDPOINT[1] = {{
-	.pending = {&pg_typed_query_pending_ops}, .size = sizeof(struct endpoint_work),
+	.size = sizeof(struct endpoint_work),
 	.input_count = 3, .advance = endpoint_step, .destroy = endpoint_cleanup}};
 
 static int boundary_inputs(struct pg_typing *typing,
@@ -442,7 +441,7 @@ static int face_step(struct pg_typed_query *query)
 }
 
 static const struct pg_typed_query_class FACE[1] = {{
-	.pending = {&pg_typed_query_pending_ops}, .size = sizeof(struct face_work),
+	.size = sizeof(struct face_work),
 	.input_count = 3, .advance = face_step}};
 
 struct pg_typed_query *pg_identity_face_request(struct pg_typing *typing,

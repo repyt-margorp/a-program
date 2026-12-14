@@ -1054,37 +1054,26 @@ static int typed_input_advance(struct pg_typed_query *work)
 }
 
 static const struct pg_typed_query_class TYPED_BODY[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_body_query), .input_count = 2, .advance = typed_body_step}};
 static const struct pg_typed_query_class TYPED_INPUT[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_input_query), .input_count = 2, .advance = typed_input_advance}};
 static const struct pg_typed_query_class TYPED_HEAD[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_body_query), .input_count = 2, .advance = typed_body_step}};
 static const struct pg_typed_query_class TYPED_ELIMINATION[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_elimination_query), .input_count = 2, .advance = typed_elimination_step}};
 static const struct pg_typed_query_class TYPED_ORIGIN[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_origin_query), .input_count = 2, .advance = typed_origin_step}};
 static const struct pg_typed_query_class TYPED_CLASSIFIER[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_classifier_query), .input_count = 2, .advance = typed_classifier_step}};
 static const struct pg_typed_query_class TYPED_REBASE[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_rebase_query), .input_count = 2, .advance = typed_rebase_step}};
 static const struct pg_typed_query_class TYPED_MAP_REBASE[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_rebase_query), .input_count = 2, .advance = typed_rebase_step}};
 static const struct pg_typed_query_class TYPED_INDUCTIVE[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_inductive_query), .input_count = 2, .advance = typed_inductive_step}};
 static const struct pg_typed_query_class TYPED_SELECTION[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct typed_selection_query), .input_count = 2, .advance = typed_selection_step}};
 static const struct pg_typed_query_class TYPED_PHASE[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.input_count = 2, .advance = typed_phase_step}};
 
 static struct pg_typed_query *typed_body_request(struct pg_typing *typing,

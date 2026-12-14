@@ -1,34 +1,5 @@
 #include "typed_query.h"
 
-struct pg_synthesis_job *pg_pending_job(struct pg_pending *pending)
-{
-	return pending && pending->role->ops->job ? pending->role->ops->job(pending) : NULL;
-}
-
-struct pg_typed_query *pg_pending_query(struct pg_pending *pending)
-{
-	return pending && pending->role->ops->query ? pending->role->ops->query(pending) : NULL;
-}
-
-const struct pg_evidence *pg_pending_result(const struct pg_pending *pending)
-{
-	return pending ? pending->role->ops->result(pending) : NULL;
-}
-
-static struct pg_typed_query *query_owner(struct pg_pending *pending)
-{
-	return (void *)pending;
-}
-
-static const struct pg_evidence *query_result(const struct pg_pending *pending)
-{
-	return pg_typed_query_result((const void *)pending);
-}
-
-const struct pg_pending_ops pg_typed_query_pending_ops = {
-	.query = query_owner, .result = query_result
-};
-
 const struct pg_typed_query_class *pg_typed_query_role(const struct pg_typed_query *query)
 {
 	return query ? (const void *)query->pending.role : NULL;

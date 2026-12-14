@@ -12,25 +12,6 @@ struct pg_pending *pg_synthesis_pending(struct pg_synthesis_job *job)
 	return job ? &job->pending : NULL;
 }
 
-static struct pg_synthesis_job *job_owner(struct pg_pending *pending)
-{
-	return (void *)pending;
-}
-
-static struct pg_typed_query *job_query(struct pg_pending *pending)
-{
-	return pg_pending_query(pg_synthesis_work_output((void *)pending).pending);
-}
-
-static const struct pg_evidence *job_result(const struct pg_pending *pending)
-{
-	return pg_synthesis_result((const void *)pending);
-}
-
-const struct pg_pending_ops pg_synthesis_pending_ops = {
-	.job = job_owner, .query = job_query, .result = job_result
-};
-
 struct resolved_request {
 	struct pg_index_entry index;
 	struct pg_synthesis_job *owner;
@@ -79,9 +60,7 @@ int pg_synthesis_input_owned(const struct pg_synthesis *synthesis, struct pg_syn
 			if (entry == &job->pending.index) return 1;
 		return 0;
 	}
-	struct pg_typed_query *query = pg_pending_query(input.pending);
-	if (query) return pg_typed_query_owned_by(query, synthesis->typing);
-	return input.pending && input.pending->owner == synthesis->owner_key;
+	return pg_typed_query_owned_by(pg_pending_typed(input.pending), synthesis->typing);
 }
 
 int pg_synthesis_await_input(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
@@ -90,43 +69,50 @@ int pg_synthesis_await_input(struct pg_synthesis *synthesis, struct pg_synthesis
 	return input.checked ? 0 : pg_synthesis_await_pending(synthesis, job, input.pending);
 }
 
-enum pg_synthesis_status pg_synthesis_pending_status(struct pg_pending *pending)
+static enum pg_synthesis_status output_status(struct pg_synthesis_input output)
 {
-	if (!pending) return PG_SYNTHESIS_ERROR;
-	struct pg_typed_query *query = pg_pending_query(pending);
+	if (output.checked) return PG_SYNTHESIS_DONE;
+	struct pg_typed_query *query = pg_pending_typed(output.pending);
 	if (query) return !query->status ? PG_SYNTHESIS_PENDING
 		: query->status == 1 ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_UNSUPPORTED;
-	return pg_synthesis_status(pg_pending_job(pending));
+	struct pg_synthesis_job *job = pg_pending_job(output.pending);
+	return job ? job->status : PG_SYNTHESIS_ERROR;
 }
 
-int pg_synthesis_wait_pending(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
-	struct pg_pending *pending)
+enum pg_synthesis_status pg_synthesis_pending_status(struct pg_pending *pending)
 {
-	struct pg_synthesis_job *dependency = pg_pending_job(pending);
-	if (dependency && dependency->pending.owner != synthesis->owner_key) {
-		pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_ERROR); return 1;
-	}
-	struct pg_synthesis_input output = pg_synthesis_work_output(dependency);
+	return output_status(pg_pending_resolve(pending, NULL));
+}
+
+static int wait_output(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
+	struct pg_synthesis_input output)
+{
 	if (output.checked) return 0;
-	if (output.pending) return pg_synthesis_wait_pending(synthesis, job, output.pending);
-	struct pg_typed_query *query = pg_pending_query(pending);
-	if (!query) {
-		if (!dependency) { pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_ERROR); return 1; }
+	struct pg_synthesis_job *dependency = pg_pending_job(output.pending);
+	if (dependency) {
 		if (dependency->status != PG_SYNTHESIS_PENDING) return 0;
 		pg_synthesis_subscribe(synthesis, job, dependency, 0);
 		return 1;
 	}
+	struct pg_typed_query *query = pg_pending_typed(output.pending);
 	if (!pg_typed_query_owned_by(query, synthesis->typing)) {
 		pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_ERROR); return 1;
 	}
 	return yield_owned_query(synthesis, job, query);
 }
 
+int pg_synthesis_wait_pending(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
+	struct pg_pending *pending)
+{
+	return wait_output(synthesis, job, pg_pending_resolve(pending, synthesis->owner_key));
+}
+
 int pg_synthesis_await_pending(struct pg_synthesis *synthesis, struct pg_synthesis_job *job,
 	struct pg_pending *pending)
 {
-	if (pg_synthesis_wait_pending(synthesis, job, pending)) return 1;
-	enum pg_synthesis_status status = pg_synthesis_pending_status(pending);
+	struct pg_synthesis_input output = pg_pending_resolve(pending, synthesis->owner_key);
+	if (wait_output(synthesis, job, output)) return 1;
+	enum pg_synthesis_status status = output_status(output);
 	if (status == PG_SYNTHESIS_DONE) return 0;
 	pg_synthesis_finish(synthesis, job, status);
 	return 1;
@@ -303,13 +289,6 @@ size_t pg_synthesis_work_input_count(const struct pg_synthesis_job *job)
 	return job ? job->input_count : 0;
 }
 
-struct pg_synthesis_input pg_synthesis_work_output(const struct pg_synthesis_job *job)
-{
-	if (!job || job->status != PG_SYNTHESIS_DONE) return (struct pg_synthesis_input){0};
-	const struct pg_synthesis_work_class *role = pg_synthesis_work_role(job);
-	return role->output ? role->output(job) : (struct pg_synthesis_input){0};
-}
-
 struct pg_synthesis_projection pg_synthesis_work_project(const struct pg_synthesis_job *job)
 {
 	struct pg_synthesis_projection view = {.value_kind = -1};
@@ -470,11 +449,7 @@ void pg_synthesis_advance(struct pg_synthesis *synthesis, uint64_t budget)
 
 enum pg_synthesis_status pg_synthesis_status(const struct pg_synthesis_job *job)
 {
-	if (!job) return PG_SYNTHESIS_ERROR;
-	struct pg_synthesis_input output = pg_synthesis_work_output(job);
-	if (output.checked) return PG_SYNTHESIS_DONE;
-	if (output.pending) return pg_synthesis_pending_status(output.pending);
-	return job->status;
+	return pg_synthesis_pending_status(job ? (void *)&job->pending : NULL);
 }
 
 enum pg_synthesis_status pg_synthesis_advance_pending(struct pg_synthesis *synthesis,
@@ -482,26 +457,25 @@ enum pg_synthesis_status pg_synthesis_advance_pending(struct pg_synthesis *synth
 {
 	if (!pg_synthesis_input_owned(synthesis, (struct pg_synthesis_input){.pending = pending}))
 		return PG_SYNTHESIS_ERROR;
-	while (budget && pg_synthesis_pending_status(pending) == PG_SYNTHESIS_PENDING) {
-		struct pg_typed_query *query = pg_pending_query(pending);
+	for (;;) {
+		struct pg_synthesis_input output = pg_pending_resolve(pending, NULL);
+		enum pg_synthesis_status status = output_status(output);
+		if (!budget || status != PG_SYNTHESIS_PENDING) return status;
+		struct pg_typed_query *query = pg_pending_typed(output.pending);
 		if (query) {
 			++synthesis->steps;
 			pg_typed_query_advance(query, 1);
 		} else {
-			if (!synthesis->ready) break;
+			if (!synthesis->ready) return status;
 			pg_synthesis_advance(synthesis, 1);
 		}
 		--budget;
 	}
-	return pg_synthesis_pending_status(pending);
 }
 
 const struct pg_evidence *pg_synthesis_result(const struct pg_synthesis_job *job)
 {
-	if (!job) return NULL;
-	struct pg_synthesis_input output = pg_synthesis_work_output(job);
-	if (output.checked || output.pending) return pg_synthesis_input_result(output);
-	return job->status == PG_SYNTHESIS_DONE ? job->result : NULL;
+	return pg_pending_result(job ? &job->pending : NULL);
 }
 
 int pg_synthesis_materialized(const struct pg_synthesis_job *job,

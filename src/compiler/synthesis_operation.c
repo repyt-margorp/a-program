@@ -10,7 +10,7 @@ static void operation_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_projection operation_project(const struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class OPERATION_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct operation_work), .advance = operation_step, .project = operation_project, .output = pg_synthesis_projected_output}};
 static struct operation_work *operation_work(const struct pg_synthesis_job *job)
 {

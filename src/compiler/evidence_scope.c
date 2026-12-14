@@ -82,10 +82,8 @@ struct checked_lift { struct pg_context_lift *allocation; };
 static int scope_action_step(struct pg_typed_query *work);
 static int checked_lift_step(struct pg_typed_query *work);
 static const struct pg_typed_query_class SCOPE_ACTION[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct scope_action), .input_count = 3, .advance = scope_action_step}};
 static const struct pg_typed_query_class CONTEXT_LIFT[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct checked_lift), .input_count = 3, .advance = checked_lift_step}};
 
 static int checked_map(const struct pg_typing *typing, const struct pg_evidence *map)
@@ -225,7 +223,6 @@ struct checked_composition {
 };
 static int composition_step(struct pg_typed_query *work);
 static const struct pg_typed_query_class CONTEXT_COMPOSE[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct checked_composition), .input_count = 2, .advance = composition_step}};
 
 struct pg_typed_query *pg_substitution_compose_request(struct pg_typing *typing,

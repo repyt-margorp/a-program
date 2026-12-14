@@ -47,7 +47,7 @@ static const struct pg_term *derivation_structure_result(const struct pg_synthes
 }
 
 #define STRUCTURE_JOB(name) static const struct pg_synthesis_work_class name[1] = {{ \
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct derivation_structure_work), \
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct derivation_structure_work), \
 	.advance = derivation_structure_step, .destroy = derivation_structure_destroy, \
 	.completed = derivation_structure_completed, .structure = derivation_structure_result}}
 STRUCTURE_JOB(TERM_STRUCTURE_JOB);

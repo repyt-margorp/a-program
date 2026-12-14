@@ -27,23 +27,23 @@ static struct pg_synthesis_input domain_output(const struct pg_synthesis_job *);
 static struct pg_synthesis_projection telescope_projection(const struct pg_synthesis_job *);
 static struct pg_synthesis_input telescope_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class BINDING_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct binding_work), .advance = binding_step}};
 static const struct pg_synthesis_work_class SCOPE_CONTEXT_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .advance = scope_context_step,
+	.pending = PG_PENDING_SYNTHESIS, .advance = scope_context_step,
 	.output = pg_synthesis_scope_context_input}};
 static const struct pg_synthesis_work_class DOMAIN_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct domain_work), .advance = domain_step, .output = domain_output}};
 static const struct pg_synthesis_work_class TELESCOPE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct telescope_work), .advance = telescope_step,
 	.project = telescope_projection, .output = telescope_output}};
 static const struct pg_synthesis_work_class DECLARED_TYPE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct declaration_work), .advance = declared_type_step, .structure = declaration_result}};
 static const struct pg_synthesis_work_class DOMAIN_STRUCTURE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct declaration_work), .advance = domain_structure_step, .structure = declaration_result}};
 
 static struct pg_synthesis_input domain_output(const struct pg_synthesis_job *job)

@@ -26,15 +26,15 @@ static void contribute_row_step(struct pg_synthesis *, struct pg_synthesis_job *
 static void substitution_step(struct pg_synthesis *, struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class contribution_class = {
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct contribution_state), .advance = contribution_step,
 	.destroy = contribution_destroy, .completed = contribution_completed};
 static const struct pg_synthesis_work_class row_class = {
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct contribution_state), .advance = row_step,
 	.destroy = contribution_destroy, .completed = contribution_completed};
 static const struct pg_synthesis_work_class substitution_class = {
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct substitution_state), .advance = substitution_step};
 
 struct pg_synthesis_job *pg_synthesis_effect_contribution(struct pg_synthesis *synthesis,

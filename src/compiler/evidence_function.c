@@ -19,7 +19,6 @@ static void family_parameter_destroy(struct pg_typed_query *work)
 }
 
 static const struct pg_typed_query_class FAMILY_PARAMETER[1] = {{
-	.pending = {&pg_typed_query_pending_ops},
 	.size = sizeof(struct family_parameter), .input_count = 1, .advance = family_parameter_step,
 	.destroy = family_parameter_destroy}};
 

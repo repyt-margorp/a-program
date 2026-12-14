@@ -19,7 +19,7 @@ static void source_block_destroy(struct pg_synthesis_job *);
 static struct pg_synthesis_projection source_block_projection(const struct pg_synthesis_job *);
 static struct pg_synthesis_input source_block_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class SOURCE_BLOCK[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_block_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_block_work),
 	.source_key = 1, .advance = source_block_step, .destroy = source_block_destroy,
 	.project = source_block_projection, .output = source_block_output}};
 
@@ -207,7 +207,7 @@ static void source_quote_step(struct pg_synthesis *, struct pg_synthesis_job *);
 static struct pg_synthesis_projection source_quote_projection(const struct pg_synthesis_job *);
 static struct pg_synthesis_input source_quote_output(const struct pg_synthesis_job *);
 static const struct pg_synthesis_work_class SOURCE_QUOTE[1] = {{
-	.pending = {&pg_synthesis_pending_ops}, .size = sizeof(struct source_quote_work),
+	.pending = PG_PENDING_SYNTHESIS, .size = sizeof(struct source_quote_work),
 	.source_key = 1, .advance = source_quote_step, .project = source_quote_projection,
 	.output = source_quote_output}};
 
@@ -321,17 +321,17 @@ static struct pg_synthesis_projection body_project(const struct pg_synthesis_job
 static struct pg_synthesis_projection sequence_project(const struct pg_synthesis_job *);
 
 static const struct pg_synthesis_work_class RETURN_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct contents_work), .advance = contents_step}};
 static const struct pg_synthesis_work_class THUNK_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct contents_work), .advance = contents_step}};
 static const struct pg_synthesis_work_class BODY_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct body_work), .advance = body_step, .project = body_project,
 	.output = body_output}};
 static const struct pg_synthesis_work_class SEQUENCE_JOB[1] = {{
-	.pending = {&pg_synthesis_pending_ops},
+	.pending = PG_PENDING_SYNTHESIS,
 	.size = sizeof(struct sequence_work), .advance = sequence_step, .project = sequence_project,
 	.destroy = sequence_destroy, .completed = sequence_completed, .output = pg_synthesis_projected_output}};
 
