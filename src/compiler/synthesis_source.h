@@ -138,6 +138,9 @@ struct pg_synthesis_structure pg_synthesis_type_structure_input(struct pg_synthe
 struct pg_synthesis_structure pg_synthesis_classifier_structure_input(struct pg_synthesis *, struct pg_synthesis_input);
 struct pg_synthesis_structure pg_synthesis_structure_input(struct pg_synthesis *,
 	struct pg_synthesis_input, const struct pg_synthesis_work_class *, int classifier, int type);
+/* Borrow Core the selected producer has already published. */
+const struct pg_term *pg_synthesis_published_term(const struct pg_synthesis *, struct pg_synthesis_job *,
+	const struct pg_synthesis_work_class *source_structure);
 const struct pg_object *pg_synthesis_input_context_binder(struct pg_synthesis_input);
 /* Checked declarations borrow their stored type; unfinished contexts keep
  * their existing discovery owner. This view does not admit a typing rule. */

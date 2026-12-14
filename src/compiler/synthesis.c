@@ -1169,6 +1169,13 @@ struct pg_synthesis_structure pg_synthesis_structure_input(struct pg_synthesis *
 		if (type && kind != PG_JUDGEMENT_VALUE_TYPE && kind != PG_JUDGEMENT_COMPUTATION_TYPE) subject = NULL;
 		return (struct pg_synthesis_structure){.term = !subject ? NULL : classifier ? subject->classifier : subject->core};
 	}
+	if (role == TERM_STRUCTURE_JOB) {
+		struct pg_synthesis_projection view = pg_synthesis_work_project(pg_pending_job(input.pending));
+		if (view.rule && !view.preparing) {
+			const struct pg_term *core = pg_synthesis_published_term(synthesis, view.rule, TERM_STRUCTURE_JOB);
+			if (core) return (struct pg_synthesis_structure){.term = core};
+		}
+	}
 	return (struct pg_synthesis_structure){.pending = pg_synthesis_work_request(synthesis, role, 2, key)};
 }
 

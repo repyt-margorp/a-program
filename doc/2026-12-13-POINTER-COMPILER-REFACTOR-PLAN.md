@@ -247,12 +247,29 @@
   pass. Generic Sorted finishes in 601,635 Solve steps on both builds and
   produces identical artifacts in both save modes. The wall medians in six
   paired O2 runs were 1.8372 s and 1.8354 s.
+- Published Core follow-up, 2026-12-14, relative to `b1be5833`. A prepared
+  source identifies its underlying producer. A term-structure reader borrows
+  the producer's completed Core from its existing structural result or
+  accepted occurrence. The synthesis regression covers both source and rule
+  producers. It reads published Core before acceptance and asserts no increase
+  in jobs, receipts or Solve steps. Generic Sorted stays at 601,635 steps with
+  byte-identical completed images in both save modes. Both builds recover
+  the exact source from the other build's images. The full O2 `make check`
+  and the focused execution and Generic Sorted gates pass.
+- In eight interleaved O2 pairs on one CPU, the final Generic Sorted median
+  was 1.8388 s against 1.8396 s at `b1be5833`. The QuickSort result theorem
+  took 1.5599 s against 1.5593 s and 1,034,882 steps in both builds. The paired
+  timing changes were -0.24% and +0.19%, within the observed variation.
+- The isolated `b1be5833` synthesis suite reproduced a prior size assertion
+  failure caused by the consolidated projection cursor. The cursor and the
+  result have disjoint lifetimes in handler term construction and now share
+  their storage. The existing 64-byte bound on this build passes again.
 
 ### Assessment
 
 - Agent decision. Promote the measured direct application path first. Then
   move direct selection to consumers that can use the existing checked
-  result immediately, and examine source-side forwarding of prepared Core.
+  result immediately, and read published Core from the prepared rule owner.
   Keep existing owners for actual checking, substitution and normalization.
 
 ### Plan
@@ -260,8 +277,9 @@
 - [x] Promote and verify direct application operand selection.
 - [x] Avoid creating a typed request for direct reads in the function graph
   planner.
-- [ ] Remove source forwarding work for already available Core, where the
+- [x] Remove source forwarding work for already available Core, where the
   same structural result and acceptance boundary can be preserved.
-- Compare the original Generic Sorted theorem, QuickSort execution and
+- [x] Compare the original Generic Sorted theorem, QuickSort execution and
   result proof, image bytes, round trip, Core and typed structure suites, and
-  interleaved O2 timings. Publish verified increments as separate commits.
+  interleaved O2 timings.
+- Publish verified increments as separate commits.

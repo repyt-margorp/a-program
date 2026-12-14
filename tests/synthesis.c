@@ -66,6 +66,11 @@ static void owner_test_step(struct pg_synthesis *synthesis, struct pg_synthesis_
 	pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_DONE);
 }
 
+static struct pg_synthesis_projection prepared_rule(const struct pg_synthesis_job *job)
+{
+	return (struct pg_synthesis_projection){.rule = (void *)job->inputs[0], .value_kind = 0};
+}
+
 /* Test-only owner: production consumers retain queries in their own state.
  * Exercise borrowing and dispatch limits without restoring a wrapper API. */
 static void query_consumer_step(struct pg_synthesis *synthesis, struct pg_synthesis_job *job)
@@ -1663,6 +1668,24 @@ static void pending_pi_scan(struct pg_typing *typing)
 			assert(pg_synthesis_type_structure_result(lambda_shape) == pg_synthesis_type_structure_result(pi_shape));
 			assert(pg_synthesis_type_structure_result(function_shapes[4]) == domain);
 			assert(pg_synthesis_type_structure_result(function_shapes[5]) == expected);
+			/* A source view borrows published Core from both rule and source owners. */
+			static const struct pg_synthesis_work_class prepared = {
+				.pending = {&pg_synthesis_pending_ops}, .advance = owner_test_step,
+				.project = prepared_rule};
+			struct pg_synthesis_job *producers[] = {application, sequence};
+			struct pg_synthesis_structure snapshots[] = {function_shapes[3], sequence_term};
+			for (size_t i = 0; i < 2; ++i) {
+				struct pg_synthesis_job *source = pg_synthesis_work_request(&synthesis,
+					&prepared, 1, (const void *[]){producers[i]});
+				assert(source && !pg_synthesis_result(source) && !pg_synthesis_result(producers[i]));
+				size_t source_jobs = synthesis.jobs.count, source_proofs = typing->proofs.count;
+				uint64_t source_steps = synthesis.steps;
+				struct pg_synthesis_structure published = pg_synthesis_term_structure(&synthesis, source);
+				assert(published.term && !published.pending);
+				assert(published.term == pg_synthesis_type_structure_result(snapshots[i]));
+				assert(synthesis.jobs.count == source_jobs && typing->proofs.count == source_proofs && synthesis.steps == source_steps);
+				complete(&synthesis, source, PG_SYNTHESIS_DONE);
+			}
 			size_t requests = synthesis.jobs.count;
 			before = synthesis.steps;
 			assert(structure_same(pg_synthesis_classifier_structure(&synthesis, lambda), lambda_shape));

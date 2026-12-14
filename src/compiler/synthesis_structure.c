@@ -6,7 +6,11 @@
 /* These projections expose descriptive Core for pending derivations, so effect
  * equations can close before the ordinary checking rules issue Evidence. */
 struct derivation_structure_work {
-	const struct pg_term *result;
+	/* A handler's cursor is live until the result is published. */
+	union {
+		const struct pg_term *term;
+		size_t next_clause;
+	} output;
 	struct pg_synthesis_structure left, right;
 	struct pg_comparison comparison;
 	union {
@@ -14,10 +18,7 @@ struct derivation_structure_work {
 			const struct pg_object *binder;
 			struct pg_substitution *substitution;
 		} function;
-		struct {
-			struct pg_synthesis_structure clause;
-			size_t next;
-		} computation;
+		struct pg_synthesis_structure clause;
 	} as;
 };
 
@@ -42,7 +43,7 @@ static void derivation_structure_completed(struct pg_synthesis *synthesis, struc
 
 static const struct pg_term *derivation_structure_result(const struct pg_synthesis_job *job)
 {
-	return derivation_structure_work(job)->result;
+	return derivation_structure_work(job)->output.term;
 }
 
 #define STRUCTURE_JOB(name) static const struct pg_synthesis_work_class name[1] = {{ \
@@ -52,6 +53,21 @@ static const struct pg_term *derivation_structure_result(const struct pg_synthes
 STRUCTURE_JOB(TERM_STRUCTURE_JOB);
 STRUCTURE_JOB(CLASSIFIER_STRUCTURE_JOB);
 #undef STRUCTURE_JOB
+
+const struct pg_term *pg_synthesis_published_term(const struct pg_synthesis *synthesis,
+	struct pg_synthesis_job *producer, const struct pg_synthesis_work_class *source_structure)
+{
+	struct pg_pending *pending = pg_synthesis_pending(producer);
+	if (!pg_synthesis_input_owned(synthesis, (struct pg_synthesis_input){.pending = pending})) return NULL;
+	const struct pg_synthesis_work_class *role = pg_synthesis_plain_derivation(producer)
+		? TERM_STRUCTURE_JOB : source_structure;
+	const void *key[] = {NULL, pending};
+	struct pg_synthesis_job *snapshot = pg_synthesis_work_find(synthesis, role, 2, key);
+	if (snapshot) return pg_synthesis_type_structure_result((struct pg_synthesis_structure){.pending = snapshot});
+	const struct pg_evidence *proof = pg_synthesis_result(producer);
+	const struct pg_occurrence *subject = proof ? pg_evidence_subject(proof) : NULL;
+	return subject ? subject->core : NULL;
+}
 
 int pg_synthesis_type_structure_rule(enum pg_evidence_rule rule)
 {
@@ -132,8 +148,8 @@ static void lambda_structure_step(struct pg_synthesis *synthesis, struct pg_synt
 	if (!pg_synthesis_structure_valid(local->left)) local->left = pg_synthesis_term_structure_input(synthesis, pg_synthesis_rule_input(synthesis, producer, 1));
 	if (!pg_synthesis_structure_valid(local->left)) goto unsupported;
 	if (pg_synthesis_await_structure(synthesis, job, local->left)) return;
-	local->result = pg_lambda(synthesis->typing->graph, local->as.function.binder, pg_synthesis_type_structure_result(local->left));
-	pg_synthesis_finish(synthesis, job, local->result ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
+	local->output.term = pg_lambda(synthesis->typing->graph, local->as.function.binder, pg_synthesis_type_structure_result(local->left));
+	pg_synthesis_finish(synthesis, job, local->output.term ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
 	return;
 unsupported:
 	pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_UNSUPPORTED);
@@ -153,7 +169,7 @@ static void pi_application_structure_step(struct pg_synthesis *synthesis,
 			enum pg_comparison_status scan = pg_synthesis_independence(synthesis, job, &local->comparison, codomain, binder);
 			if (scan == PG_COMPARISON_PENDING || scan == PG_COMPARISON_ERROR) return;
 			if (scan == PG_COMPARISON_EQUAL) {
-				local->result = codomain;
+				local->output.term = codomain;
 				pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_DONE);
 				return;
 			}
@@ -167,7 +183,7 @@ static void pi_application_structure_step(struct pg_synthesis *synthesis,
 	}
 	enum pg_substitution_status status = pg_substitution_advance(local->as.function.substitution, 1);
 	if (status == PG_SUBSTITUTION_PENDING) { pg_synthesis_enqueue(synthesis, job); return; }
-	local->result = pg_substitution_result(local->as.function.substitution);
+	local->output.term = pg_substitution_result(local->as.function.substitution);
 	pg_synthesis_finish(synthesis, job, status == PG_SUBSTITUTION_DONE ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
 }
 
@@ -211,15 +227,15 @@ static void function_structure_step(struct pg_synthesis *synthesis, struct pg_sy
 		if (!pg_synthesis_structure_valid(local->right)) goto unsupported;
 		if (pg_synthesis_await_structure(synthesis, job, local->right)) return;
 		const struct pg_term *right = pg_synthesis_type_structure_result(local->right);
-		local->result = input->rule == PG_PI_FORM ? pg_pi(synthesis->typing->graph, left, local->as.function.binder, right)
+		local->output.term = input->rule == PG_PI_FORM ? pg_pi(synthesis->typing->graph, left, local->as.function.binder, right)
 			: pg_application(synthesis->typing->graph, left, right);
 		break;
 	case PG_PI_DOMAIN:
-		if (!pg_pi_view(left, &local->result, &binder, &codomain)) goto unsupported;
+		if (!pg_pi_view(left, &local->output.term, &binder, &codomain)) goto unsupported;
 		break;
 	case PG_PI_CONSTANT_CODOMAIN: {
-		if (!pg_pi_view(left, &domain, &binder, &local->result)) goto unsupported;
-		enum pg_comparison_status scan = pg_synthesis_independence(synthesis, job, &local->comparison, local->result, binder);
+		if (!pg_pi_view(left, &domain, &binder, &local->output.term)) goto unsupported;
+		enum pg_comparison_status scan = pg_synthesis_independence(synthesis, job, &local->comparison, local->output.term, binder);
 		if (scan == PG_COMPARISON_PENDING || scan == PG_COMPARISON_ERROR) return;
 		if (scan != PG_COMPARISON_EQUAL) goto unsupported;
 		break;
@@ -229,7 +245,7 @@ static void function_structure_step(struct pg_synthesis *synthesis, struct pg_sy
 		return;
 	default: goto unsupported;
 	}
-	pg_synthesis_finish(synthesis, job, local->result ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
+	pg_synthesis_finish(synthesis, job, local->output.term ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
 	return;
 unsupported:
 	pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_UNSUPPORTED);
@@ -269,24 +285,24 @@ static void compound_structure_step(struct pg_synthesis *synthesis, struct pg_sy
 		if (!pg_synthesis_structure_valid(parts[i])) { pg_synthesis_finish(synthesis, job, handling ? PG_SYNTHESIS_ERROR : PG_SYNTHESIS_UNSUPPORTED); return; }
 		if (pg_synthesis_await_structure(synthesis, job, parts[i])) return;
 	}
-	if (local->as.computation.next < count) {
-		if (!pg_synthesis_structure_valid(local->as.computation.clause)) local->as.computation.clause = pg_synthesis_term_structure_input(synthesis,
-			pg_synthesis_rule_input(synthesis, producer, 5 + 3 * local->as.computation.next));
-		if (pg_synthesis_await_structure(synthesis, job, local->as.computation.clause)) return;
-		++local->as.computation.next;
-		local->as.computation.clause = (struct pg_synthesis_structure){0};
+	if (local->output.next_clause < count) {
+		if (!pg_synthesis_structure_valid(local->as.clause)) local->as.clause = pg_synthesis_term_structure_input(synthesis,
+			pg_synthesis_rule_input(synthesis, producer, 5 + 3 * local->output.next_clause));
+		if (pg_synthesis_await_structure(synthesis, job, local->as.clause)) return;
+		++local->output.next_clause;
+		local->as.clause = (struct pg_synthesis_structure){0};
 		pg_synthesis_enqueue(synthesis, job);
 		return;
 	}
 	const struct pg_term *left = pg_synthesis_type_structure_result(local->left);
 	const struct pg_term *right = pg_synthesis_type_structure_result(local->right);
 	if (input->rule == PG_REQUEST_INTRO)
-		local->result = pg_computation_request(synthesis->typing->graph, input->parameters.operation_label, left, right);
+		local->output.term = pg_computation_request(synthesis->typing->graph, input->parameters.operation_label, left, right);
 	else {
 		const struct compound_inputs inputs = {synthesis, producer, input->parameters.handler};
-		local->result = pg_computation_fold_inputs(synthesis->typing->graph, left, right, count, &inputs, compound_clause);
+		local->output.term = pg_computation_fold_inputs(synthesis->typing->graph, left, right, count, &inputs, compound_clause);
 	}
-	pg_synthesis_finish(synthesis, job, local->result ? PG_SYNTHESIS_DONE
+	pg_synthesis_finish(synthesis, job, local->output.term ? PG_SYNTHESIS_DONE
 		: handling ? PG_SYNTHESIS_UNSUPPORTED : PG_SYNTHESIS_ERROR);
 }
 
@@ -305,9 +321,9 @@ static int continuation_structure_step(struct pg_synthesis *synthesis, struct pg
 	enum pg_totality next_totality;
 	if (!pg_computation_type_spine_view(codomain, &next_totality, &following, &result)) return 0;
 	if (next_totality < totality) totality = next_totality;
-	local->result = pg_computation_type_spine(synthesis->typing->graph, totality,
+	local->output.term = pg_computation_type_spine(synthesis->typing->graph, totality,
 		pg_effect_join_term(synthesis->typing->graph, row, following), result);
-	if (!local->result) return 0;
+	if (!local->output.term) return 0;
 	pg_synthesis_finish(synthesis, job, PG_SYNTHESIS_DONE);
 	return 1;
 }
@@ -355,11 +371,11 @@ static void computation_structure_step(struct pg_synthesis *synthesis, struct pg
 		if (!continuation_structure_step(synthesis, job, pg_synthesis_type_structure_result(local->right), totality, row)) goto accepted;
 		return;
 	case PG_FORCE_ELIM:
-		if (!pg_thunk_type_view(left, &local->result)) goto unsupported;
+		if (!pg_thunk_type_view(left, &local->output.term)) goto unsupported;
 		break;
-	case PG_THUNK_INTRO: local->result = pg_thunk_type(synthesis->typing->graph, left); break;
+	case PG_THUNK_INTRO: local->output.term = pg_thunk_type(synthesis->typing->graph, left); break;
 	case PG_RETURN_INTRO:
-		local->result = pg_computation_type(synthesis->typing->graph, input->parameters.totality,
+		local->output.term = pg_computation_type(synthesis->typing->graph, input->parameters.totality,
 			pg_effect_row(synthesis->typing->graph, 0, NULL), left); break;
 	default: goto unsupported;
 	} else switch (input->rule) {
@@ -370,18 +386,18 @@ static void computation_structure_step(struct pg_synthesis *synthesis, struct pg
 				pg_effect_equation_parameter(effects, producer->inputs[2]));
 		} else row = pg_effect_reference(synthesis->typing->graph, input->parameters.effects);
 		if (!row) goto unsupported;
-		local->result = pg_computation_type_spine(synthesis->typing->graph, input->parameters.totality, row, left);
+		local->output.term = pg_computation_type_spine(synthesis->typing->graph, input->parameters.totality, row, left);
 		break;
-	case PG_THUNK_TYPE_FORM: local->result = pg_thunk_type(synthesis->typing->graph, left); break;
+	case PG_THUNK_TYPE_FORM: local->output.term = pg_thunk_type(synthesis->typing->graph, left); break;
 	case PG_RETURN_CONTENT:
-		if (!pg_computation_type_spine_view(left, &totality, &row, &local->result)) goto unsupported;
+		if (!pg_computation_type_spine_view(left, &totality, &row, &local->output.term)) goto unsupported;
 		break;
-	case PG_RETURN_INTRO: local->result = pg_application(synthesis->typing->graph, pg_reference(synthesis->typing->graph, &pg_return_operation), left); break;
-	case PG_THUNK_INTRO: local->result = pg_application(synthesis->typing->graph, pg_reference(synthesis->typing->graph, &pg_thunk_operation), left); break;
-	case PG_FORCE_ELIM: local->result = pg_application(synthesis->typing->graph, pg_reference(synthesis->typing->graph, &pg_force_operation), left); break;
+	case PG_RETURN_INTRO: local->output.term = pg_application(synthesis->typing->graph, pg_reference(synthesis->typing->graph, &pg_return_operation), left); break;
+	case PG_THUNK_INTRO: local->output.term = pg_application(synthesis->typing->graph, pg_reference(synthesis->typing->graph, &pg_thunk_operation), left); break;
+	case PG_FORCE_ELIM: local->output.term = pg_application(synthesis->typing->graph, pg_reference(synthesis->typing->graph, &pg_force_operation), left); break;
 	default: goto unsupported;
 	}
-	pg_synthesis_finish(synthesis, job, local->result ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
+	pg_synthesis_finish(synthesis, job, local->output.term ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_ERROR);
 	return;
 accepted:
 	if (producer->status == PG_SYNTHESIS_PENDING) { pg_synthesis_subscribe(synthesis, job, producer, 0); return; }
@@ -399,7 +415,7 @@ static void derivation_structure_step(struct pg_synthesis *synthesis, struct pg_
 	if (proof) {
 		const struct pg_occurrence *subject = pg_evidence_subject(proof);
 		const struct pg_term *term = !subject ? NULL : classifier ? subject->classifier : subject->core;
-		derivation_structure_work(job)->result = term;
+		derivation_structure_work(job)->output.term = term;
 		pg_synthesis_finish(synthesis, job, term ? PG_SYNTHESIS_DONE : PG_SYNTHESIS_UNSUPPORTED);
 		return;
 	}
