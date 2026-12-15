@@ -11,6 +11,7 @@ struct pg_dag_node {
 	struct pg_index_entry index;
 	const void *key;
 	size_t id;
+	/* Postorder successor once id is assigned. Pending traversal owns the link. */
 	struct pg_dag_node *next;
 };
 struct pg_dag {
@@ -37,6 +38,7 @@ int pg_dag_add(struct pg_dag *dag, const void *root);
  * 0 pending, 1 complete. A pending root must be resumed before another root.
  * Zero budget performs lookup only and neither allocates nor calls child. */
 int pg_dag_advance(struct pg_dag *dag, const void *root, uint64_t budget);
+/* Includes indexed nodes whose traversal is unfinished and whose ID is zero. */
 const struct pg_dag_node *pg_dag_find(const struct pg_dag *dag, const void *key);
 void pg_dag_destroy(struct pg_dag *dag);
 

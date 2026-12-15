@@ -5,8 +5,6 @@
 struct record {
 	struct pg_dag_node node;
 	size_t cursor;
-	int active;
-	struct record *pending;
 };
 
 int pg_dag_init(struct pg_dag *dag,
@@ -39,7 +37,8 @@ static struct record *record(struct pg_dag *dag, const void *key)
 	if (key && dag->key) key = dag->key(dag->context, key);
 	if (!key) return NULL;
 	const struct pg_dag_node *found = find_key(dag, key);
-	if (found) return (struct record *)found;
+	/* An indexed node without an ID is on the current traversal path. */
+	if (found) return found->id ? (struct record *)found : NULL;
 	struct record *r = pg_alloc(&dag->storage, sizeof(*r));
 	if (!r) return NULL;
 	r->node.key = key;
@@ -64,7 +63,6 @@ int pg_dag_advance(struct pg_dag *dag, const void *root, uint64_t budget)
 		dag->root = root;
 	}
 	while (r && budget--) {
-		r->active = 1;
 		const void *key = NULL;
 		int status = dag->child ? dag->child(dag->context, r->node.key, r->cursor, &key) : 0;
 		if (status == 1 || status == 2) {
@@ -72,18 +70,19 @@ int pg_dag_advance(struct pg_dag *dag, const void *root, uint64_t budget)
 			++r->cursor;
 			if (status == 2) continue;
 			struct record *child = record(dag, key);
-			if (!child || child->active) goto fail;
+			if (!child) goto fail;
 			if (child->node.id) continue;
-			child->pending = r;
+			child->node.next = &r->node;
 			r = child;
 		} else if (status == 0) {
 			if (dag->count == SIZE_MAX) goto fail;
-			r->active = 0;
+			struct record *parent = (void *)r->node.next;
+			r->node.next = NULL;
 			r->node.id = ++dag->count;
 			if (dag->last) dag->last->next = &r->node;
 			else dag->first = &r->node;
 			dag->last = &r->node;
-			r = r->pending;
+			r = parent;
 		} else goto fail;
 	}
 	dag->pending = r ? &r->node : NULL;

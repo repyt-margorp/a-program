@@ -108,6 +108,87 @@ static void dag_test(void)
 	pg_dag_destroy(&dag);
 }
 
+static int dag_sparse_child(void *context, const void *key, size_t index, const void **child)
+{
+	int status = dag_child(context, key, index, child);
+	return status == 1 && !*child ? 2 : status;
+}
+
+static void dag_shared_chain(void)
+{
+	const size_t length = 4096;
+	struct pg_graph fixtures = {0};
+	struct dag_fixture *chain = pg_alloc(&fixtures, length * sizeof(*chain));
+	assert(chain);
+	for (size_t i = 1; i < length; ++i)
+		chain[i] = (struct dag_fixture){2, {&chain[i - 1], i % 2 ? &chain[i - 1] : NULL}};
+	const uint64_t budgets[] = {UINT64_MAX, 1, 17};
+	const struct dag_fixture *root = &chain[length - 1];
+	for (size_t trial = 0; trial < sizeof(budgets) / sizeof(*budgets); ++trial) {
+		struct pg_dag dag;
+		size_t visits = 0;
+		assert(!pg_dag_init(&dag, dag_sparse_child, &visits));
+		int status;
+		do {
+			status = pg_dag_advance(&dag, root, budgets[trial]);
+			assert(status >= 0 && visits <= 3 * length - 2);
+			size_t before = visits;
+			assert(pg_dag_advance(&dag, root, 0) == status && visits == before);
+			if (!status) assert(dag.pending && !dag.pending->id && dag.root == root);
+			if (dag.last) assert(!dag.last->next);
+		} while (!status);
+		assert(visits == 3 * length - 2 && dag.count == length && dag.index.count == length);
+		assert(!dag.pending && !dag.root);
+		const struct pg_dag_node *node = dag.first;
+		for (size_t i = 0; i < length; ++i) {
+			assert(node && node->id == i + 1 && node->key == &chain[i]);
+			assert(pg_dag_find(&dag, &chain[i]) == node);
+			node = node->next;
+		}
+		assert(!node && dag.last->key == root);
+		assert(!pg_dag_add(&dag, root) && visits == 3 * length - 2);
+		pg_dag_destroy(&dag);
+	}
+	pg_graph_destroy(&fixtures);
+}
+
+struct dag_alias_fixture {
+	const struct dag_fixture *alias, *target;
+	size_t visits;
+};
+
+static const void *dag_project_alias(void *context, const void *key)
+{
+	const struct dag_alias_fixture *fixture = context;
+	return key == fixture->alias ? fixture->target : key;
+}
+
+static int dag_alias_child(void *context, const void *key, size_t index, const void **child)
+{
+	return dag_child(&((struct dag_alias_fixture *)context)->visits, key, index, child);
+}
+
+static void dag_projected_cycle(void)
+{
+	const struct dag_fixture alias = {0};
+	const struct dag_fixture child = {1, {&alias}};
+	const struct dag_fixture root = {1, {&child}};
+	for (int resume_alias = 0; resume_alias <= 1; ++resume_alias) {
+		struct pg_dag dag;
+		struct dag_alias_fixture fixture = {&alias, &root, 0};
+		assert(!pg_dag_init(&dag, dag_alias_child, &fixture));
+		dag.key = dag_project_alias;
+		assert(!pg_dag_advance(&dag, &root, 1) && fixture.visits == 1);
+		const struct pg_dag_node *indexed = pg_dag_find(&dag, &alias);
+		assert(indexed && indexed == pg_dag_find(&dag, &root) && !indexed->id);
+		assert(!pg_dag_advance(&dag, &alias, 0) && fixture.visits == 1);
+		assert(pg_dag_advance(&dag, resume_alias ? &alias : &root, 1) == -1);
+		assert(fixture.visits == (resume_alias ? 1u : 2u) && dag.failed && !dag.count);
+		assert(pg_dag_advance(&dag, &root, 0) == -1 && pg_dag_add(&dag, &root) == -1);
+		pg_dag_destroy(&dag);
+	}
+}
+
 struct borrowed_inputs {
 	const struct pg_typing *typing;
 	const struct pg_evidence *proof;
@@ -7263,6 +7344,8 @@ int main(void)
 	continuation_names();
 	deep_classifier_test();
 	dag_test();
+	dag_shared_chain();
+	dag_projected_cycle();
 	index_distribution_test();
 	struct pg_graph graph;
 	assert(pg_graph_init(&graph) == 0);
