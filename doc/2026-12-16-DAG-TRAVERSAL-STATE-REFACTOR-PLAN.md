@@ -162,8 +162,9 @@ and owns the second finding in the [redundant structure audit](2026-12-14-POINTE
   Use the 200,000-node chain plus normal proof checking and image save and
   load. Repeat apparent regressions with a repeated-baseline control.
   Record C and header line changes separately from storage changes.
-- [ ] Push the implementation and verification to `origin/main` and
-  verify the published revision.
+- [x] Push the implementation and verification to `origin/main` and
+  verify the published revision. On 2026-12-16 the remote reported
+  `7ce0ff7bb1ad538faa9d4532734a01557e2e1bbe`, which includes `be16a125`.
 - Completion requires smaller per-node allocation, equivalent traversal
   and artifact behavior, and no reproducible performance regression in
   the measured workloads.
