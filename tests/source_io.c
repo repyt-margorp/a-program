@@ -1416,7 +1416,7 @@ static void declaration_members(void)
 	puts("source member allocations: pre-publication restore, evidence sharing, type recheck and invalid inputs passed");
 }
 
-static long source_binding_section(FILE *file, size_t *count)
+static void seek_source_syntax(FILE *file)
 {
 	assert(!fflush(file) && !fseek(file, 8, SEEK_SET));
 	uint64_t header[6];
@@ -1427,6 +1427,11 @@ static long source_binding_section(FILE *file, size_t *count)
 		assert(!fseek(file, (long)scope[6] + (scope[0] == 5 ? 32 : 0), SEEK_CUR));
 	}
 	assert(!fseek(file, (long)(header[2] + 7 * header[4] + 3 * header[5] + 3 * header[3]) * 8 + (long)header[4], SEEK_CUR));
+}
+
+static long source_binding_section(FILE *file, size_t *count)
+{
+	seek_source_syntax(file);
 	struct pg_graph graph = {0};
 	assert(!pg_graph_init(&graph));
 	const struct pg_syntax *const *syntax;
@@ -1435,6 +1440,36 @@ static long source_binding_section(FILE *file, size_t *count)
 	long offset = ftell(file);
 	assert(offset >= 0);
 	return offset;
+}
+
+static void checked_source_syntax(void)
+{
+	const char source[] = "x := #7;";
+	struct pg_program *program = pg_program_create(source, sizeof(source) - 1, PG_DEFINITION_EXPLICIT_THUNK);
+	assert(program && program->root);
+	struct pg_synthesis_input input = {.pending = pg_synthesis_pending(program->root)};
+	FILE *file = tmpfile();
+	assert(file && !pg_sources_write_inputs(file, &program->synthesis, 1, &input));
+	pg_program_destroy(program);
+	seek_source_syntax(file);
+	assert(!fseek(file, 3 * 8, SEEK_CUR));
+	uint64_t kind;
+	assert(!pg_wire_read_u64(file, &kind) && kind == PG_SYNTAX_ATOM);
+	long token = ftell(file);
+	assert(token >= 0 && !pg_wire_read_u64(file, &kind) && kind == PG_TOKEN_INT);
+	assert(!fseek(file, token, SEEK_SET) && !pg_wire_write_u64(file, PG_TOKEN_ERROR));
+	rewind(file);
+	size_t count = 123;
+	struct pg_synthesis_job *const *roots = NULL;
+	assert(!pg_sources_read(file, 100000, &count, &roots) && count == 123 && !roots);
+	assert(!fseek(file, token, SEEK_SET) && !pg_wire_write_u64(file, kind));
+	rewind(file);
+	program = pg_sources_read(file, 100000, &count, &roots);
+	assert(program && count == 1 && !program->synthesis.steps);
+	pg_synthesis_advance(&program->synthesis, 10000);
+	assert(pg_synthesis_status(roots[0]) == PG_SYNTHESIS_DONE);
+	pg_program_destroy(program);
+	assert(!fclose(file));
 }
 
 static void invalid_source_bindings(FILE *file)
@@ -4161,6 +4196,7 @@ static void direct_roots(void)
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "syntax-validation")) { checked_source_syntax(); return 0; }
 	/* Compare a saved named construction with independently checked source. */
 	if (argc == 4 && !strcmp(argv[1], "retained-name-input")) {
 		FILE *file = fopen(argv[2], "rb");

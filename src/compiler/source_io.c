@@ -1104,7 +1104,7 @@ static struct pg_program *read_source_body(FILE *file, size_t limit,
 	for (size_t i = 0; i < 3 * no; ++i) if (pg_wire_read_u64(file, &origin_ids[i])) goto fail;
 	size_t nt;
 	const struct pg_syntax *const *terms;
-	if (pg_syntax_read(file, graph, limit, &nt, &terms) || pg_syntax_validate(nt, terms)) goto fail;
+	if (pg_syntax_read_checked(file, graph, limit, &nt, &terms)) goto fail;
 	uint64_t source_binding_count;
 	if (pg_wire_read_u64(file, &source_binding_count) || source_binding_count > limit / 3
 		|| source_binding_count > SIZE_MAX / (3 * sizeof(uint64_t))) goto fail;

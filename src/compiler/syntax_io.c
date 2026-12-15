@@ -202,16 +202,18 @@ static int read_token(FILE *file, struct pg_graph *graph, size_t *remaining, str
 	return 0;
 }
 
-static int read_ref(FILE *file, size_t count, const struct pg_syntax *const *nodes, const struct pg_syntax **result)
+static int read_ref(FILE *file, size_t count, const struct pg_syntax *const *nodes,
+	const struct pg_syntax **result, int *invalid)
 {
 	uint64_t id;
 	if (pg_wire_read_u64(file, &id) || id > count) return -1;
 	*result = id ? nodes[id - 1] : NULL;
+	if (id && !*result && invalid) *invalid = 1;
 	return 0;
 }
 
-int pg_syntax_read(FILE *file, struct pg_graph *graph, size_t limit,
-	size_t *count, const struct pg_syntax *const **roots)
+static int read_syntax(FILE *file, struct pg_graph *graph, size_t limit,
+	size_t *count, const struct pg_syntax *const **roots, int checked)
 {
 	if (!file || !graph || !count || !roots) return -1;
 	char header[8];
@@ -230,7 +232,8 @@ int pg_syntax_read(FILE *file, struct pg_graph *graph, size_t limit,
 		s->kind = (enum pg_syntax_kind)kind;
 		if (read_token(file, graph, &remaining, &s->token) || pg_wire_read_u64(file, &marker) || marker > 127) return -1;
 		s->binder_marker = (int)marker;
-		if (read_ref(file, i, nodes, &s->left) || read_ref(file, i, nodes, &s->right)
+		int invalid = 0;
+		if (read_ref(file, i, nodes, &s->left, &invalid) || read_ref(file, i, nodes, &s->right, &invalid)
 			|| pg_wire_read_u64(file, &items)) return -1;
 		if (items > remaining || items > SIZE_MAX / sizeof(struct pg_syntax_item)) return -1;
 		remaining -= (size_t)items;
@@ -242,12 +245,27 @@ int pg_syntax_read(FILE *file, struct pg_graph *graph, size_t limit,
 			if (read_token(file, graph, &remaining, &array[j].name) || pg_wire_read_u64(file, &operation)
 				|| operation > PG_TOKEN_ERROR) return -1;
 			array[j].operation = (int)operation;
-			if (read_ref(file, i, nodes, &array[j].expression) || read_ref(file, i, nodes, &array[j].annotation)) return -1;
+			if (read_ref(file, i, nodes, &array[j].expression, &invalid)
+				|| read_ref(file, i, nodes, &array[j].annotation, &invalid)) return -1;
 		}
-		nodes[i] = s;
+		/* Backward IDs make each dependency's validity available here.
+		 * Mark invalid rows so any selected ancestor rejects them. */
+		nodes[i] = checked && (invalid || !shape(s)) ? NULL : s;
 	}
 	for (size_t i = 0; i < nr; ++i)
-		if (read_ref(file, (size_t)n, nodes, &selected[i]) || !selected[i]) return -1;
+		if (read_ref(file, (size_t)n, nodes, &selected[i], NULL) || !selected[i]) return -1;
 	*count = (size_t)nr; *roots = selected;
 	return 0;
+}
+
+int pg_syntax_read(FILE *file, struct pg_graph *graph, size_t limit,
+	size_t *count, const struct pg_syntax *const **roots)
+{
+	return read_syntax(file, graph, limit, count, roots, 0);
+}
+
+int pg_syntax_read_checked(FILE *file, struct pg_graph *graph, size_t limit,
+	size_t *count, const struct pg_syntax *const **roots)
+{
+	return read_syntax(file, graph, limit, count, roots, 1);
 }

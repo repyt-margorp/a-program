@@ -2,6 +2,7 @@
 set -euo pipefail
 directory=$(mktemp -d)
 trap 'rm -rf "$directory"' EXIT
+"$1" syntax-validation
 "$1" context-scopes
 "$1" indexed-families
 "$1" constructor-inputs
