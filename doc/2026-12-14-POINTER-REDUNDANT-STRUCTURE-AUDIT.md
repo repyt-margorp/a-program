@@ -77,6 +77,8 @@ candidates were tested as independent O2 scratch variants.
 
 - 2026-12-14, current chat, English paraphrase. Verify removable intermediate
   state and keep compilation behavior and speed.
+- 2026-12-16, current chat, English paraphrase. Write the implementation plan
+  for the next refactor.
 
 ### Objective (Code)
 
@@ -112,9 +114,8 @@ candidates were tested as independent O2 scratch variants.
 ### Plan
 
 - [x] Verify that the two fields can be removed and measure the record size.
-- [ ] Before adoption, run all collector consumers, including effect
-  contribution, reduction and identity checkpoint tests. Exercise a cycle
-  reached through an alias projection and exact completed wire order.
+- The [implementation plan](2026-12-16-DAG-TRAVERSAL-STATE-REFACTOR-PLAN.md)
+  tracks production adoption and its verification gates.
 
 ## 3. Measure evaluator state on already-completed normalization entries
 
