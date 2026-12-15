@@ -10,8 +10,7 @@ The [redundant structure audit](2026-12-14-POINTER-REDUNDANT-STRUCTURE-AUDIT.md#
 records the scratch experiment. This plan owns the implementation work for
 its first finding.
 
-Implementation `75ed0a78` is verified locally. Publication on `origin/main`
-is tracked below.
+Implementation `75ed0a78` is verified and published on `origin/main`.
 
 ## 1. Validate source-image syntax in wire order using the existing row table
 
@@ -174,7 +173,8 @@ is tracked below.
 - Completion requires matching observable image behavior, elimination of the
   measured allocation, and no reproducible performance regression in the
   measured workloads. Record the final code and test changes in this plan.
-- [ ] Push the verified commits to `origin/main` and verify its remote ref.
+- [x] Push the verified commits to `origin/main` and verify its remote ref.
 - 2026-12-15. `git push origin main` failed to connect to GitHub on port 443
-  in the network-disabled execution environment. The verified commits are on
-  local `main`.
+  in the network-disabled execution environment.
+- 2026-12-15. The retry pushed the three verified commits. A remote ref query
+  confirmed `origin/main` at `2da5d9ee`.
